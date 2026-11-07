@@ -1,0 +1,9 @@
+"use client";
+
+export function PrintButton() {
+  return (
+    <button onClick={() => window.print()} className="min-h-11 rounded-full bg-[#7b1e2e] px-5 text-sm font-semibold text-white">
+      Print
+    </button>
+  );
+}
