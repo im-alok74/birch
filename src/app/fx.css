@@ -48,6 +48,7 @@
 .marquee-rev { animation-direction: reverse; }
 .stroke-text { color: transparent; -webkit-text-stroke: 1.5px currentColor; }
 .stroke-light { -webkit-text-stroke-color: rgb(251 246 239 / 0.85); }
+.stroke-brand { -webkit-text-stroke-color: var(--brand); }
 
 /* ---------- Stacking cards: each panel sticks, the next slides over it ---------- */
 .stack > li { position: sticky; top: calc(4.5rem + var(--n) * 0.9rem); }

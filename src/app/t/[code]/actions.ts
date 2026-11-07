@@ -39,7 +39,7 @@ export async function placeOrder(raw: z.input<typeof input>): Promise<PlaceResul
   if (!p.success) return { ok: false, error: "Something in your order looks wrong. Please check it and try again." };
   const phone = p.data.phone && toE164(p.data.phone);
   if (phone === null) return { ok: false, error: "Enter a valid 10-digit mobile number." };
-  if (!rateLimit(`order:${await clientIp()}`, 10, 10 * 60_000)) return { ok: false, error: "Too many orders from here. Please wait a few minutes or ask the staff." };
+  if (!rateLimit(`order:${await clientIp()}`, 40, 10 * 60_000)) return { ok: false, error: "Too many orders from here. Please wait a few minutes or ask the staff." };
   // Uses the visitor's own session (if signed in), so a database trigger can link the order to their account.
   const { data, error } = await (await createClient()).rpc("place_order", {
     p_bench_code: p.data.code ?? "",

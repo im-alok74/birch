@@ -117,9 +117,9 @@ export function OrderTracker({ id }: { id: string }) {
 
   const [asking, setAsking] = useState(false);
   async function ask(kind: "waiter" | "bill") {
-    if (!order?.bench_code || asking) return;
+    if (!order || order.order_type !== "dine_in" || asking) return;
     setAsking(true);
-    const { error } = await supabase.current.rpc("request_service", { p_code: order.bench_code, p_kind: kind });
+    const { error } = await supabase.current.rpc("request_service_for_order", { p_order: order.id, p_kind: kind });
     setAsking(false);
     setToast(error ? "Could not send that. Please wave to the staff." : kind === "waiter" ? "A waiter is on the way." : "The bill is being prepared.");
   }
@@ -145,8 +145,8 @@ export function OrderTracker({ id }: { id: string }) {
 
   const cancelled = order.status === "cancelled";
   const steps = stepsFor(order.order_type);
-  const current = steps.findIndex((s) => s.status === order.status);
-  const headline = cancelled ? "Order cancelled" : order.status === "ready" ? (order.order_type === "delivery" ? "Your order is on its way!" : "Your order is ready!") : order.status === "served" ? "Enjoy your meal" : order.status === "preparing" ? "We're preparing your order" : "Order received";
+  const current = steps.findIndex((s) => s.status === (order.status === "ready" ? "preparing" : order.status));
+  const headline = cancelled ? "Order cancelled" : order.status === "ready" ? (order.order_type === "delivery" ? "Your order is on its way!" : "Your order is ready!") : order.status === "served" ? "Enjoy your meal" : order.status === "preparing" ? "Confirmed. We're preparing your order" : order.order_type === "delivery" ? "Order received. We will call you to confirm" : "Order received. A waiter will confirm it";
 
   return (
     <main className={shell}>
@@ -230,20 +230,20 @@ export function OrderTracker({ id }: { id: string }) {
         </div>
       </section>
 
-      {order.bench_code && !cancelled && (
+      {order.order_type === "dine_in" && !cancelled && (
         <div className="mt-6 grid grid-cols-2 gap-3">
           {order.status !== "served" ? (
             <button onClick={() => ask("waiter")} disabled={asking} className="min-h-12 rounded-full border border-border bg-surface text-sm font-medium transition active:scale-95 disabled:opacity-60">{asking ? "Sending…" : "Call a waiter"}</button>
           ) : (
-            <Link href={`/t/${order.bench_code}`} className="inline-flex min-h-12 items-center justify-center rounded-full border border-border bg-surface text-sm font-medium transition active:scale-95">Order more</Link>
+            <Link href={order.bench_code ? `/t/${order.bench_code}` : "/menu"} className="inline-flex min-h-12 items-center justify-center rounded-full border border-border bg-surface text-sm font-medium transition active:scale-95">Order more</Link>
           )}
           <button onClick={() => ask("bill")} disabled={asking} className="min-h-12 rounded-full bg-brand text-sm font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">Request the bill</button>
         </div>
       )}
-      {order.bench_code && !cancelled && order.status !== "served" && (
-        <Link href={`/t/${order.bench_code}`} className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-brand">Order something else</Link>
+      {order.order_type === "dine_in" && !cancelled && order.status !== "served" && (
+        <Link href={order.bench_code ? `/t/${order.bench_code}` : "/menu"} className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-brand">Order something else</Link>
       )}
-      {!order.bench_code && (
+      {order.order_type !== "dine_in" && (
         <div className="mt-6 grid grid-cols-2 gap-3">
           <Link href="/menu" className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground transition active:scale-95">Back to menu</Link>
           <Link href="/" className="inline-flex min-h-12 items-center justify-center rounded-full border border-border bg-surface text-sm font-medium transition active:scale-95">Home</Link>

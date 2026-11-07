@@ -18,7 +18,7 @@ function Preview({ name }: { name: TemplateName }) {
         <div className="h-2 w-16 rounded bg-[#c9a25b]" />
         <div className="h-5 w-4/5 rounded bg-[#231f1c]/80" />
         <div className="h-5 w-3/5 rounded bg-[#231f1c]/80" />
-        <div className="flex gap-2 pt-2"><div className="h-7 w-20 rounded-full bg-[#7b1e2e]" /><div className="h-7 w-16 rounded-full border border-[#231f1c]/25" /></div>
+        <div className="flex gap-2 pt-2"><div className="h-7 w-20 rounded-full bg-[#2f6b4f]" /><div className="h-7 w-16 rounded-full border border-[#231f1c]/25" /></div>
       </div>
     );
   return (
@@ -27,7 +27,7 @@ function Preview({ name }: { name: TemplateName }) {
       <div className="mt-1.5 h-8 w-3/5 rounded border-2 border-[#fbf6ef]" />
       <div className="mt-1.5 h-8 w-4/5 rounded bg-[#c9a25b]" />
       <div className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border-2 border-dashed border-[#c9a25b] text-[10px] text-[#c9a25b]">●</div>
-      <div className="-mx-4 mt-3 h-5 -rotate-2 bg-[#7b1e2e]" />
+      <div className="-mx-4 mt-3 h-5 -rotate-2 bg-[#2f6b4f]" />
     </div>
   );
 }

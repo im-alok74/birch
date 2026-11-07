@@ -11,7 +11,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
           <p style={{ opacity: 0.7 }}>Please try again in a moment.</p>
           {error.digest && <p style={{ fontSize: 12, opacity: 0.6 }}>Reference: {error.digest}</p>}
           <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 20 }}>
-            <button onClick={retry} style={{ minHeight: 44, padding: "0 24px", borderRadius: 999, border: 0, background: "#7b1e2e", color: "#fff", fontWeight: 600, cursor: "pointer" }}>Try again</button>
+            <button onClick={retry} style={{ minHeight: 44, padding: "0 24px", borderRadius: 999, border: 0, background: "#2f6b4f", color: "#fff", fontWeight: 600, cursor: "pointer" }}>Try again</button>
             {/* A full page load: the app shell is what failed. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/" style={{ minHeight: 44, padding: "0 24px", borderRadius: 999, border: "1px solid currentColor", display: "inline-flex", alignItems: "center", color: "inherit", textDecoration: "none", fontWeight: 600 }}>Home</a>

@@ -12,7 +12,6 @@ async function Gate() {
   const { data } = await (await createClient()).from("items").select("id,name,sold_out,variants:item_variants(id,name,available,sort)").order("name");
   return (
     <KitchenBoard
-      canBill={staff.role !== "kitchen"}
       dishes={(data ?? []).map((d) => ({
         id: d.id as string,
         name: d.name as string,
@@ -42,7 +41,7 @@ async function Gate() {
 
 export default function KitchenPage() {
   return (
-    <Suspense fallback={<div className="min-h-svh bg-[#0d1814] p-6"><div className="h-40 animate-pulse rounded-2xl bg-white/10" /></div>}>
+    <Suspense fallback={<div className="min-h-svh bg-background p-6"><div className="h-40 animate-pulse rounded-2xl bg-sand" /></div>}>
       <Gate />
     </Suspense>
   );

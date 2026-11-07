@@ -3,18 +3,18 @@
 
 /* Design tokens. Everything else uses these. */
 :root {
-  --background: #fbf6ef;
-  --surface: #ffffff;
-  --foreground: #231f1c;
-  --muted: #6b5f55;
-  --border: #e6dccf;
-  --brand: #7b1e2e;
+  --background: #fcf8ee; /* light cream */
+  --surface: #fffdf7;
+  --foreground: #1f2b25;
+  --muted: #5e665c;
+  --border: #e8dfc7;
+  --brand: #2f6b4f; /* leaf green, white text on it is 6:1 */
   --brand-foreground: #ffffff;
   --taupe: #9c8a76;
-  --espresso: #14352c;
+  --espresso: #24523f; /* the green bands (footer, ticker): an accent, not the page */
   --gold: #c9a25b;
   --gold-text: #8a6420; /* gold for small text on cream: 4.9:1 */
-  --sand: #f1e6d6;
+  --sand: #f4ecd6; /* deeper cream for cards and headers */
   --info: #1f6f99; /* info blue, AA on cream */
   --veg: #1a7f37;
   --nonveg: #b3202a;
@@ -29,24 +29,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --background: #101a16;
-    --surface: #19251f;
-    --foreground: #f4ece3;
-    --muted: #b3a597;
-    --border: #2c3d35;
-    --sand: #15211c;
-    --gold-text: #c9a25b;
-    --brand: #d9687b;
-    --brand-foreground: #101a16;
-    --info: #5fb4dc;
-    --veg: #4cc26e;
-    --nonveg: #e0525c;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
-  }
-}
-
+/* Dark is opt-in (the toggle in the header), never automatic: Birch is a cream and green look. */
 :root[data-theme="dark"] {
   --sand: #15211c;
   --gold-text: #c9a25b;
@@ -55,8 +38,8 @@
   --foreground: #f4ece3;
   --muted: #b3a597;
   --border: #2c3d35;
-  --brand: #d9687b;
-  --brand-foreground: #101a16;
+  --brand: #7fc4a0;
+  --brand-foreground: #0f1c16;
   --info: #5fb4dc;
   --veg: #4cc26e;
   --nonveg: #e0525c;
@@ -141,18 +124,3 @@ body {
 .marquee { animation: marquee 38s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }
 
-/* The kitchen screen is always dark: easier on the eyes at the pass and the tickets stand out. */
-.kitchen-theme {
-  --background: #171210;
-  --surface: #26201d;
-  --foreground: #f4ece3;
-  --muted: #b3a597;
-  --border: #2c3d35;
-  --brand: #d9687b;
-  --brand-foreground: #101a16;
-  --info: #5fb4dc;
-  --veg: #4cc26e;
-  --nonveg: #e0525c;
-  background: var(--background);
-  color: var(--foreground);
-}

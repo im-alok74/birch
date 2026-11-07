@@ -20,8 +20,8 @@ type Row = Omit<BillOrder, "place" | "items"> & {
 };
 
 async function Bill({ params }: { params: Promise<{ id: string }> }) {
-  // Billing shows money, so it is for the owner and manager (the kitchen role never sees prices).
-  await requireStaff(["owner", "manager"]);
+  // Waiters and managers collect payment and print the bill, so every staff role may open it.
+  await requireStaff(["owner", "manager", "kitchen"]);
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -35,6 +35,15 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
   ]);
   if (!data) notFound();
   const row = data as unknown as Row;
+  // The bill is printed after payment, never before: payment is taken offline (UPI QR or cash) and marked in the kitchen screen.
+  if (row.payment_status !== "paid")
+    return (
+      <div className="mx-auto max-w-md p-6 text-center print:hidden">
+        <h1 className="font-display text-3xl">Payment not received yet</h1>
+        <p className="mt-2 text-muted">Take the payment, press <b>Payment received</b> on the kitchen screen, then print the bill.</p>
+        <Link href="/kitchen" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-[#2f6b4f] px-6 text-sm font-semibold text-white">← Back to the kitchen</Link>
+      </div>
+    );
   const place = row.order_type === "dine_in" ? (row.benches?.label ?? (row.table_hint ? `Table ${row.table_hint}` : "Dine in")) : TYPE[row.order_type];
   const o: BillOrder = { ...row, place, items: row.order_items };
   const shop = {

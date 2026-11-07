@@ -67,13 +67,13 @@ export function Cup({ className = "" }: { className?: string }) {
 
 const BEANS = [
   { x: "6%", y: "14%", s: "34px", t: "7s", dl: "0s", r: "-20deg", dx: "14px" },
-  { x: "84%", y: "10%", s: "26px", t: "9s", dl: "1.4s", r: "30deg", dx: "-12px", c: "#7b1e2e" },
+  { x: "84%", y: "10%", s: "26px", t: "9s", dl: "1.4s", r: "30deg", dx: "-12px", c: "#2f6b4f" },
   { x: "18%", y: "62%", s: "22px", t: "8s", dl: "0.6s", r: "60deg", dx: "10px" },
   { x: "70%", y: "52%", s: "40px", t: "10s", dl: "2s", r: "-50deg", dx: "-16px" },
   { x: "92%", y: "78%", s: "28px", t: "7.5s", dl: "0.9s", r: "10deg", dx: "-8px", c: "#fbf6ef" },
   { x: "42%", y: "8%", s: "20px", t: "11s", dl: "3s", r: "80deg", dx: "12px", c: "#fbf6ef" },
   { x: "52%", y: "82%", s: "30px", t: "9.5s", dl: "1.8s", r: "-10deg", dx: "-14px" },
-  { x: "30%", y: "34%", s: "18px", t: "12s", dl: "2.6s", r: "40deg", dx: "9px", c: "#7b1e2e" },
+  { x: "30%", y: "34%", s: "18px", t: "12s", dl: "2.6s", r: "40deg", dx: "9px", c: "#2f6b4f" },
 ];
 
 /** Coffee beans drifting. `fall` makes them rain down instead (for the closing section). */

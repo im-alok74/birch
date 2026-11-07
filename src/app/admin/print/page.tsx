@@ -22,7 +22,7 @@ async function Sheet({ searchParams }: { searchParams: Promise<{ single?: string
           <PrintButton />
         </div>
         <div className="mx-auto flex max-w-md flex-col items-center p-8 text-center text-black print:h-[14cm] print:justify-center">
-          <p className="font-script text-6xl text-[#7b1e2e]">Birch</p>
+          <p className="font-script text-6xl text-[#2f6b4f]">Birch</p>
           <p className="mt-1 text-xs uppercase tracking-[0.3em] text-gray-600">Rooms · Restaurant · Banquet</p>
           <div className="my-6 h-64 w-64 bg-white [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
           <p className="text-xl font-semibold">Scan to see the menu and order</p>
@@ -48,7 +48,7 @@ async function Sheet({ searchParams }: { searchParams: Promise<{ single?: string
             <p className="font-display text-3xl">{t.label}</p>
             <div className="my-3 h-44 w-44 bg-white [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: t.svg }} />
             <p className="text-sm">Scan to see the menu and order from your table</p>
-            <p className="mt-1 font-script text-2xl text-[#7b1e2e]">Birch</p>
+            <p className="mt-1 font-script text-2xl text-[#2f6b4f]">Birch</p>
           </li>
         ))}
       </ul>

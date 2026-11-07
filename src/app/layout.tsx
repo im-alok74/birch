@@ -25,10 +25,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fbf6ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b1816" },
-  ],
+  themeColor: "#fcf8ee",
 };
 
 // Applies the saved theme before first paint so the page never flashes the wrong colours.

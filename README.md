@@ -2,21 +2,32 @@
 
 Website, QR table ordering, kitchen screen and admin panel for Birch, Jaipur. Next.js 16 (App Router, Cache Components), Supabase, Cloudinary.
 
+## How an order moves (the Birch flow)
+
+1. **Guest sits and scans the one QR** (`/scan`). They choose *See the menu and order*, or *Call a waiter* (they type their table number and a waiter alert appears on the kitchen screen).
+2. **They add dishes and place the order**, entering name, phone and table number. It arrives on the kitchen screen under **New orders**.
+3. **A waiter (or anyone watching the kitchen screen) presses Confirm order.** Only now does the order count as accepted and its kitchen ticket (KOT) print.
+4. **Guests who need help** press *Call a waiter* (on the scan screen, or on their order page). A waiter comes and can place the order from their own phone: Kitchen screen, **+ New order for a guest**, then name, phone and table number. That order goes straight to the kitchen, already confirmed.
+5. **When the food reaches the guest**, press **Served**. The kitchen screen has only two lists: New orders and Confirmed.
+6. **Payment is always offline** (UPI QR or cash), never on the website. Press **Payment received** on the order. **The bill can only be printed after that.**
+7. **Delivery** (own riders; anyone can order): the order arrives under New with the address, a map pin and a call button. Call the customer to verify, collect payment by UPI QR, then press **Payment received · send to kitchen**. Only then does it go to the kitchen and print its KOT. Press **Delivered** when it arrives.
+8. **Takeaway** works like dine-in: Confirm, then Served, payment at the counter, bill after payment.
+
 ## Birch operations guide
 
 **One QR for every table.** Admin, Tables and QR, "Print the restaurant QR". The code opens `/scan`, which remembers the guest is dining in and shows the menu. At checkout the guest enters their table number, name and phone, so every order carries them. (Per-table codes still exist under it, optional.) Set `NEXT_PUBLIC_SITE_URL` to the real website address before printing.
 
 **Customers.** Admin, Customers: everyone who has ordered, grouped by phone, with orders, total spent and last order, a WhatsApp link, and a CSV download.
 
-**Bill and WhatsApp.** In the Kitchen screen (owner and manager) press **Bill** on an order, or open it from Admin, Orders. The bill is laid out for an 80 mm printer (GSTIN, CGST and SGST, total). **Send bill on WhatsApp** opens WhatsApp Web, which stays signed in on the billing computer, with the customer's number and the bill typed in; press Send. It cannot send by itself: that needs the paid WhatsApp Business API.
+**Bill and WhatsApp.** After **Payment received**, press **Print bill** on the order in the Kitchen screen (any staff), or open it from Admin, Orders. An unpaid order refuses the bill. The bill is laid out for an 80 mm printer (GSTIN, CGST and SGST, total). **Send bill on WhatsApp** opens WhatsApp Web, which stays signed in on the billing computer, with the customer's number and the bill typed in; press Send. It cannot send by itself: that needs the paid WhatsApp Business API.
 
 **KOT and bill printing (ATPOS AT-302, 80 mm).**
 1. Install the printer driver, connect by USB or LAN, and make it the Windows default printer.
 2. In the printer's preferences set the paper to the 80 mm roll and turn on "cut after each page" (auto cutter).
 3. Make a Chrome shortcut with `--kiosk-printing` at the end of its target, for example `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing https://YOUR-SITE/kitchen`. Printing from that window goes straight to the default printer, no dialog.
-4. On the Kitchen screen switch **Auto-print KOT** on. Each new order prints its ticket once; orders already on the screen are never reprinted. The choice is remembered on that computer.
+4. On the Kitchen screen of the computer that has the printer, switch **Auto-print KOT** on. Each order's ticket prints once, when it is confirmed (even if a waiter confirms it from a phone), and never twice. Orders confirmed before you switched it on are not reprinted. The choice is remembered on that computer.
 
-**Delivery.** Switched on in the database (`flags.delivery`). Anyone, signed in or not, can open the website, add dishes, choose Delivery, share their location (or type the address), enter their name and phone, and see the exact fee before ordering. The order appears on the Kitchen screen with their address, distance, a map link to their GPS pin, and a call button, marked "check the address and call to verify". Press Start preparing to accept, or Cancel. Rates are in Admin, Delivery (base fare, per km, maximum distance, minimum order).
+**Delivery.** Switched on in the database (`flags.delivery`). Anyone, signed in or not, can open the website, add dishes, choose Delivery, share their location (or type the address), enter their name and phone, and see the exact fee before ordering. The order appears on the Kitchen screen with their address, distance, a map link to their GPS pin, and a call button, marked "call to verify". After the call and the UPI payment, press **Payment received · send to kitchen** (or Cancel). Rates are in Admin, Delivery (base fare, per km, maximum distance, minimum order).
 
 **Discontinued or sold-out items.** Kitchen screen, "Sold out / discontinued": switch a dish, or one size of it (for example Small pizza), off and on. Owner and manager can also open **Menu control** (Admin, Menu and photos) to change prices, photos, hide or show items. Admin, Menu has a "Discontinued sizes" filter, and each size has a Discontinued tick in the item editor. The database refuses an order for a switched-off size.
 

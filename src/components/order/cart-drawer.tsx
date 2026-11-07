@@ -9,6 +9,7 @@ import { cart, useCart, type CartLine } from "@/lib/cart";
 import { deliveryFee, type DeliveryRules } from "@/lib/delivery";
 import { quoteDelivery, type Quote } from "@/lib/delivery-actions";
 import { formatPrice } from "@/lib/format";
+import { useWaiterMode } from "@/lib/waiter-mode";
 import { spring } from "@/lib/motion/tokens";
 import { SheetFrame } from "./item-sheet";
 
@@ -53,9 +54,10 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
   const router = useRouter();
   const { lines, note, subtotal, count } = useCart();
   // Scanned a table QR: dine in at that table, nothing to choose. From the website: dine in, takeaway or delivery.
-  const kinds: Kind[] = code ? ["dine_in"] : deliveryEnabled ? ["dine_in", "takeaway", "delivery"] : ["dine_in", "takeaway"];
-  const [kind, setKind] = useState<Kind>(code || dineInScanned() ? "dine_in" : "takeaway");
-  const [guest, setGuest] = useState<Guest>(() => prefill ?? loadGuest());
+  const waiter = useWaiterMode();
+  const kinds: Kind[] = waiter ? ["dine_in", "takeaway"] : code ? ["dine_in"] : deliveryEnabled ? ["dine_in", "takeaway", "delivery"] : ["dine_in", "takeaway"];
+  const [kind, setKind] = useState<Kind>(waiter || code || dineInScanned() ? "dine_in" : "takeaway");
+  const [guest, setGuest] = useState<Guest>(() => (waiter ? { name: "", phone: "" } : (prefill ?? loadGuest())));
   const [tableHint, setTableHint] = useState("");
   const [address, setAddress] = useState("");
   const [quote, setQuote] = useState<Ok | null>(null);
@@ -121,6 +123,12 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
         lines: lines.map((l) => ({ item_id: l.itemId, variant_id: l.variantId, addon_ids: l.addonIds, qty: l.qty, note: l.note })),
       });
       if (!res.ok) return setError(res.error);
+      if (waiter) {
+        // A waiter's order is already confirmed: show the kitchen screen, where it now sits, and keep nothing about this guest.
+        cart.clear();
+        router.push("/kitchen");
+        return;
+      }
       try {
         localStorage.setItem("birch.guest", JSON.stringify(guest));
         localStorage.setItem("birch.lastOrder", JSON.stringify({ id: res.id, at: Date.now() }));
@@ -243,7 +251,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
               <p className="mt-1 flex justify-between"><span className="text-muted">GST {gstPercent}%</span><span className="tabular-nums">{formatPrice(tax)}</span></p>
               {kind === "delivery" && <p className="mt-1 flex justify-between"><span className="text-muted">Delivery</span><span className="tabular-nums">{quote ? (fee === 0 ? "Free" : formatPrice(fee)) : "Check fee"}</span></p>}
               <p className="mt-2 flex justify-between border-t border-border pt-2 text-base font-semibold"><span>Total</span><span className="tabular-nums">{formatPrice(total)}</span></p>
-              <p className="mt-2 text-xs text-muted">{kind === "delivery" ? "Pay the delivery person in cash or UPI when it arrives." : "Pay at the counter when you are done."} The final bill is confirmed by the cafe.</p>
+              <p className="mt-2 text-xs text-muted">{kind === "delivery" ? "We will call you to confirm your order and address, and take payment by UPI QR before we send it. There is no online payment on this website." : (waiter ? "This order goes straight to the kitchen. The guest pays at the counter (cash or UPI) when they are done." : "A waiter will confirm your order first. Pay at the counter (cash or UPI) when you are done.")}</p>
             </div>
           </>
         )}
@@ -254,11 +262,13 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
           {error && <p role="alert" className="mb-2 text-sm text-nonveg">{error}</p>}
           {closed && <p role="status" className="mb-2 text-center text-sm font-medium text-nonveg">{closed}</p>}
           <button onClick={submit} disabled={pending || Boolean(closed)} className="min-h-12 w-full rounded-full bg-brand text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">
-            {pending ? "Placing your order…" : `Place order · ${count} ${count === 1 ? "item" : "items"} · ${formatPrice(total)}`}
+            {pending ? "Placing your order…" : `${waiter ? "Send to kitchen" : "Place order"} · ${count} ${count === 1 ? "item" : "items"} · ${formatPrice(total)}`}
           </button>
-          <a href={whatsappLink(whatsapp, lines, total, where, guest.name)} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-muted underline">
-            Or order on WhatsApp instead
-          </a>
+          {!waiter && (
+            <a href={whatsappLink(whatsapp, lines, total, where, guest.name)} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-muted underline">
+              Or order on WhatsApp instead
+            </a>
+          )}
         </div>
       )}
     </SheetFrame>

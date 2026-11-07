@@ -14,7 +14,7 @@ import { getGallery, getSettings } from "@/lib/data/site";
 import { formatPrice } from "@/lib/format";
 import { Announcement, Catering, Faq, OffersTeaser, Picks, Visit, primary, wrap } from "./home-sections";
 
-const ghostLight = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-[#fbf6ef]/60 px-7 text-base font-semibold text-[#fbf6ef] transition hover:bg-[#fbf6ef]/10 active:scale-95";
+const ghostLight = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-brand px-7 text-base font-semibold text-brand transition hover:bg-brand/10 active:scale-95";
 const GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E\")";
 
 async function HeroX() {
@@ -22,20 +22,20 @@ async function HeroX() {
   return (
     <>
       <Announcement open={s.hours.open} close={s.hours.close} />
-      <section className="relative isolate overflow-hidden bg-espresso text-[#fbf6ef]">
+      <section className="relative isolate overflow-hidden bg-background text-foreground">
         <div aria-hidden className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: `url(${HERO_POSTER})` }} />
         <HeroVideo />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-espresso/80 via-espresso/60 to-espresso/90" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#fcf8ee]/95 via-[#fcf8ee]/80 to-[#fcf8ee]/45" />
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-screen" style={{ backgroundImage: GRAIN }} />
         <div className={`${wrap} relative grid min-h-[calc(100svh-6rem)] items-center gap-10 py-14 md:grid-cols-[1.2fr_1fr] lg:grid-cols-[1.35fr_1fr]`}>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">Amhara · Patna · Rooms, Restaurant &amp; Banquet</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Amhara · Patna · Rooms, Restaurant &amp; Banquet</p>
             <h1 className="display mt-4 text-[clamp(4.2rem,15vw,9rem)] leading-[0.98] tracking-tight sm:leading-[0.85]">
               <span className="block"><SplitText text="Dine." /></span>
-              <span className="stroke-text stroke-light block italic"><SplitText text="Feast." delay={260} /></span>
-              <span className="block text-gold"><SplitText text="Stay." delay={520} /></span>
+              <span className="stroke-text stroke-brand block italic"><SplitText text="Feast." delay={260} /></span>
+              <span className="block text-brand"><SplitText text="Stay." delay={520} /></span>
             </h1>
-            <p className="mt-6 max-w-md text-base leading-relaxed text-[#d9cbbd] md:text-lg">
+            <p className="mt-6 max-w-md text-base leading-relaxed text-muted md:text-lg">
               Tandoor kebabs, rich Indian mains and Chinese, with a banquet hall and rooms under one roof. Scan, order, and watch it arrive.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">

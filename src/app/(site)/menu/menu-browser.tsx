@@ -168,13 +168,13 @@ export function MenuBrowser({ categories, ordering, summary, reveal = false }: {
 
   return (
     <>
-      <div className="relative isolate overflow-hidden bg-espresso text-[#fbf6ef]">
+      <div className="relative isolate overflow-hidden bg-sand text-foreground">
         <div className="fx-only"><Beans count={4} /></div>
         <div className="relative mx-auto max-w-5xl px-4 pb-7 pt-7">
-          <Steam className="fx-only absolute right-6 top-4 h-20 w-14 text-[#fbf6ef]/70 md:right-0" />
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Eat &amp; drink</p>
+          <Steam className="fx-only absolute right-6 top-4 h-20 w-14 text-brand/30 md:right-0" />
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">Eat &amp; drink</p>
           <h2 className="display mt-2 text-5xl [[data-template=expressive]_&]:text-6xl md:[[data-template=expressive]_&]:text-8xl"><SplitText text="Our menu" /></h2>
-          <p className="mt-2 text-sm text-[#d9cbbd]">{summary ?? "Pick what you like."} · {total} {total === 1 ? "item" : "items"}</p>
+          <p className="mt-2 text-sm text-muted">{summary ?? "Pick what you like."} · {total} {total === 1 ? "item" : "items"}</p>
         </div>
       </div>
 
