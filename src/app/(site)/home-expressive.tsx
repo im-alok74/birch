@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { HeroVideo } from "@/components/hero-video";
-import { HERO_POSTER } from "@/lib/hero";
+import { StayTeaser } from "./stay-teaser";
 import { Beans, CoffeeHero, SpinBadge, SplitText, Wave } from "@/components/fx/fx";
 import { CountUp, Magnetic } from "@/components/fx/fx-client";
 import { ArrowIcon, BagIcon, QrIcon, ScooterIcon } from "@/components/icons";
@@ -23,9 +22,9 @@ async function HeroX() {
     <>
       <Announcement open={s.hours.open} close={s.hours.close} />
       <section className="relative isolate overflow-hidden bg-background text-foreground">
-        <div aria-hidden className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: `url(${HERO_POSTER})` }} />
-        <HeroVideo />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#fcf8ee]/95 via-[#fcf8ee]/80 to-[#fcf8ee]/45" />
+        {/* No video: a light cream wash with a soft green glow and a faint leaf, so the hero loads instantly on any phone. */}
+        <div aria-hidden className="absolute inset-0 -z-10" style={{ background: "radial-gradient(60% 55% at 88% 18%, rgb(47 107 79 / 0.14), transparent 70%), radial-gradient(45% 45% at 6% 92%, rgb(201 162 91 / 0.22), transparent 70%), linear-gradient(180deg, #fcf8ee 0%, #f8f1de 100%)" }} />
+        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute -right-20 top-6 -z-10 h-[34rem] w-[34rem] rotate-12 text-brand/[0.07]" fill="currentColor"><path d="M21 3C11 3 4 8.5 4 16c0 1.4.3 2.7.8 3.8C6.6 15.7 10 12.4 15 10.5c-3.3 2.3-6 5.5-7.6 9.7 1.2.5 2.4.8 3.6.8 6 0 10-6 10-18z" /></svg>
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-screen" style={{ backgroundImage: GRAIN }} />
         <div className={`${wrap} relative grid min-h-[calc(100svh-6rem)] items-center gap-10 py-14 md:grid-cols-[1.2fr_1fr] lg:grid-cols-[1.35fr_1fr]`}>
           <div>
@@ -273,6 +272,7 @@ export function HomeExpressive() {
       <Suspense>
         <CategoriesX />
         <Picks />
+        <StayTeaser />
         <WaysX />
         <StatsX />
       </Suspense>

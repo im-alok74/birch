@@ -9,6 +9,8 @@ import { ThemeToggle } from "./theme-toggle";
 const links = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
+  { href: "/rooms", label: "Rooms" },
+  { href: "/banquet", label: "Banquet" },
   { href: "/offers", label: "Offers" },
   { href: "/gallery", label: "Gallery" },
   { href: "/contact", label: "Contact" },
@@ -24,7 +26,7 @@ export function DesktopNav() {
   return (
     <nav className="hidden items-center gap-6 lg:flex" aria-label="Main">
       {/* Blog stays out of the nav until it has posts; the page itself still works. */}
-      {[...links.slice(0, 4), { href: "/about", label: "About" }, links[4]].map((l) => (
+      {[...links.slice(0, 6), { href: "/about", label: "About" }, links[6]].map((l) => (
         <Link
           key={l.href}
           href={l.href}
@@ -42,6 +44,8 @@ export function DesktopNav() {
 }
 
 const more = [
+  { href: "/banquet", label: "Banquet hall" },
+  { href: "/offers", label: "Offers" },
   { href: "/about", label: "About" },
   { href: "/gallery", label: "Gallery" },
   { href: "/contact", label: "Contact" },
@@ -108,7 +112,7 @@ function MoreMenu() {
   );
 }
 
-/** Thumb-reach navigation for phones: Home, Menu, Cart in the middle, Offers, More. */
+/** Thumb-reach navigation for phones: Home, Menu, Cart in the middle, Rooms, More. */
 export function BottomNav() {
   const active = useActive();
   const tab = (l: { href: string; label: string }) => (

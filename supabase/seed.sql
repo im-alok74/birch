@@ -12,7 +12,8 @@ select c.id, v.key, v.value::jsonb from public.cafes c, (values
   ('flags', '{"delivery":false,"referrals":false,"popups":false,"loyalty":false,"blog":false}'),
   ('delivery', '{"base_fare":30,"base_km":2,"per_km":10,"max_km":8,"free_above":0,"min_order":0,"lat":25.5387394,"lng":84.8590081}'),
   ('ops', '{"prep_base_minutes":10,"per_order_minutes":2,"max_orders_per_bench_10min":6,"max_orders_cafe_10min":120,"enforce_hours":false}'),
-  ('template', '{"name":"expressive"}')
+  ('template', '{"name":"expressive"}'),
+  ('rooms', '{"count":15,"price":2500,"gst_percent":5,"first_stay_discount_percent":10}')
 ) as v(key, value) where c.slug = 'birch'
 on conflict (cafe_id, key) do update set value = excluded.value;
 

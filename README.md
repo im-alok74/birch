@@ -31,10 +31,17 @@ Website, QR table ordering, kitchen screen and admin panel for Birch, Jaipur. Ne
 
 **Discontinued or sold-out items.** Kitchen screen, "Sold out / discontinued": switch a dish, or one size of it (for example Small pizza), off and on. Owner and manager can also open **Menu control** (Admin, Menu and photos) to change prices, photos, hide or show items. Admin, Menu has a "Discontinued sizes" filter, and each size has a Discontinued tick in the item editor. The database refuses an order for a switched-off size.
 
-**Free plans (Vercel and Supabase).** The app is built to stay small: public pages are cached, so guests cost no database calls; lists are paged on the server; the dashboard is one query; the kitchen uses Realtime with a slow fallback poll that stops while the screen is off; a guest's order tracker polls only their own order; photos and the hero video come from Cloudinary, not from Vercel or Supabase. Things to watch:
+**Hotel rooms and banquet hall.** The website has a **Rooms** page and a **Banquet** page (also on the home page).
+- Rooms: 15 rooms at ₹2,500 + GST per night, 10% off a first-time guest. Guests pick dates and rooms; the page shows the live price and how many rooms are free, then they send a request. The numbers are in the database settings (key `rooms`: `count`, `price`, `gst_percent`, `first_stay_discount_percent`), so you can change them without code. **Confirm the GST percent with your accountant**: it is set to 5%, which is the room-tariff rate I believe applies at ₹2,500 a night, but it is your call.
+- "First guest" means a phone number that has never made a booking request. The database checks this; the website only shows it.
+- A request holds its rooms for 24 hours while waiting for you; after that, if nobody confirmed it, the rooms free up again. Confirmed bookings hold their rooms until check-out. Two guests can never take the same last room (the database locks while it checks).
+- Admin, **Hotel and banquet**: see requests, call the guest, press **Confirm**, **Checked out** or **Cancel**; see how many rooms are booked tonight; handle banquet enquiries (I called them, Booked, Close). Payment is at the hotel (cash or UPI), never on the website.
+- Banquet: a guest sends the event, date, number of guests and phone; you call them back with a quote.
+
+**Free plans (Vercel and Supabase).** The app is built to stay small: public pages are cached, so guests cost no database calls; lists are paged on the server; the dashboard is one query; the kitchen uses Realtime with a slow fallback poll that stops while the screen is off; a guest's order tracker polls only their own order; photos come from Cloudinary, not from Vercel or Supabase, and there is no video on the site. Things to watch:
 - Supabase Free: 500 MB database, and a project that gets no traffic for a week is paused (a daily restaurant will not hit this). There are no automatic backups on Free, so download Orders and Customers as CSV regularly, or move to Pro.
 - Vercel Hobby is for personal, non-commercial use under Vercel's terms. A restaurant taking orders is commercial, so Vercel Pro is the compliant choice. The code runs the same on either.
-- Cloudinary Free gives 25 credits a month for storage and bandwidth together. The home video is a 15-second, 1 MB loop that is only sent to visitors on a good connection who have not asked to save data.
+- Cloudinary Free gives 25 credits a month for storage and bandwidth together. The site uses photos only (the heavy home video was removed), and Cloudinary resizes each photo for the visitor's screen.
 - Delivery address lookup uses the free OpenStreetMap service (about one request per second), fine at restaurant volume.
 
 ## Setup

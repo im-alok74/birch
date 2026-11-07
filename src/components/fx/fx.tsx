@@ -1,6 +1,6 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
-import { HERO_PHOTO } from "@/lib/hero";
+import { HERO_PHOTO } from "@/lib/media";
 
 /** Headline whose letters rise out of a mask one by one. Screen readers get the plain text. */
 export function SplitText({ text, delay = 0, className = "" }: { text: string; delay?: number; className?: string }) {
@@ -76,14 +76,14 @@ const BEANS = [
   { x: "30%", y: "34%", s: "18px", t: "12s", dl: "2.6s", r: "40deg", dx: "9px", c: "#2f6b4f" },
 ];
 
-/** Coffee beans drifting. `fall` makes them rain down instead (for the closing section). */
+/** Birch leaves drifting. `fall` makes them rain down instead (for the closing section). */
 export function Beans({ fall = false, count = BEANS.length }: { fall?: boolean; count?: number }) {
   return (
     <div aria-hidden className={`beans ${fall ? "beans-fall" : ""}`}>
       {BEANS.slice(0, count).map((b, i) => (
         <svg key={i} viewBox="0 0 40 56" className="bean" style={{ "--x": b.x, "--y": b.y, "--s": b.s, "--t": b.t, "--dl": b.dl, "--r": b.r, "--dx": b.dx, "--c": b.c } as CSSProperties}>
-          <ellipse cx="20" cy="28" rx="16" ry="25" fill="currentColor" />
-          <path d="M20 4 C 10 18, 30 38, 20 52" fill="none" stroke="#14352c" strokeWidth="3" strokeLinecap="round" />
+          <path d="M20 2 C 37 14, 38 38, 20 54 C 2 38, 3 14, 20 2 Z" fill="currentColor" />
+          <path d="M20 8 L 20 52" fill="none" stroke="#24523f" strokeOpacity="0.55" strokeWidth="2" strokeLinecap="round" />
         </svg>
       ))}
     </div>
