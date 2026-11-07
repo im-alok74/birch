@@ -17,7 +17,7 @@ export function rateLimit(key: string, limit: number, windowMs: number, now = Da
 /** The caller's IP as reported by the hosting proxy. */
 export async function clientIp() {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  return h.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
 }
 
 /** For every password check: at most 10 tries per 15 minutes from one IP, and against one account. */

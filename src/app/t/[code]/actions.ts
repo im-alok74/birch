@@ -31,7 +31,7 @@ const input = z.object({
 });
 
 // Only messages we raise ourselves (SQLSTATE P0001) are shown to guests. Anything else is a bug and stays private.
-const friendly = (e: { code?: string; message: string }) => (e.code === "P0001" ? e.message : "We could not place your order. Please try again or ask the staff.");
+const friendly = (e: { code?: string; message: string }) => (e.message === "google_required" ? "To stop fake orders, please sign in with Google first (Account, then Sign in) and order again." : e.code === "P0001" ? e.message : "We could not place your order. Please try again or ask the staff.");
 
 /** The server sends only ids and quantities. The database prices the order, so nothing here can set a price. */
 export async function placeOrder(raw: z.input<typeof input>): Promise<PlaceResult> {

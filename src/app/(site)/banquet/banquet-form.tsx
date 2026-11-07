@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { waHref } from "@/lib/format";
+import { GoogleButton } from "@/components/google-button";
+import { GOOGLE_REQUIRED, GOOGLE_REQUIRED_TEXT } from "@/lib/google";
 import { createClient } from "@/lib/supabase/browser";
 
 const input = "min-h-12 w-full rounded-xl border border-border bg-background px-4 text-base outline-none focus:border-brand";
@@ -19,6 +21,7 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needGoogle, setNeedGoogle] = useState(false);
   const [sent, setSent] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -36,7 +39,7 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
       p_note: note || null,
     });
     setBusy(false);
-    if (err) return setError(err.code === "P0001" ? err.message : "Could not send your enquiry. Please call us.");
+    if (err) return err.message === GOOGLE_REQUIRED ? (setError(GOOGLE_REQUIRED_TEXT), setNeedGoogle(true)) : setError(err.code === "P0001" ? err.message : "Could not send your enquiry. Please call us.");
     setSent(true);
   }
 
@@ -70,6 +73,7 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
       <label className={label}>Mobile number<input type="tel" inputMode="numeric" className={`${input} mt-1`} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={16} autoComplete="tel" placeholder="10-digit number" required /></label>
       <label className={label}>Anything else? (optional)<textarea className={`${input} mt-1 min-h-20 py-3`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} /></label>
       {error && <p role="alert" className="text-sm text-nonveg">{error}</p>}
+      {needGoogle && <GoogleButton next="/banquet" />}
       <button disabled={busy} className="min-h-12 w-full rounded-full bg-brand text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">{busy ? "Sending…" : "Send enquiry"}</button>
       <p className="text-center text-xs text-muted">We call you back with the details and a quote. Nothing is paid online.</p>
     </form>

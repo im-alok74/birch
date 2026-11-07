@@ -47,7 +47,7 @@ export function restaurantLd(s: SiteSettings, image?: string) {
     logo: abs("/icon/512"),
     telephone: s.contact.phone,
     email: s.contact.email,
-    servesCuisine: ["Indian", "Mughlai", "Chinese", "Italian", "Cafe"],
+    servesCuisine: ["Indian", "Mughlai", "Chinese", "Italian"],
     priceRange: "₹₹",
     hasMenu: abs("/menu"),
     sameAs: [s.contact.instagram],
@@ -65,7 +65,7 @@ export function restaurantLd(s: SiteSettings, image?: string) {
       "@type": "OpeningHoursSpecification",
       dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
       opens: s.hours.open,
-      closes: s.hours.close,
+      closes: s.hours.close === "00:00" ? "23:59" : s.hours.close,
     },
     potentialAction: {
       "@type": "OrderAction",

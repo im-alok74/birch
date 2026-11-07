@@ -28,7 +28,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
   const [{ data }, s] = await Promise.all([
     (await createClient())
       .from("orders")
-      .select("order_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,benches(label),order_items(name,variant_name,qty,unit_price,addons)")
+      .select("order_no,invoice_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,benches(label),order_items(name,variant_name,qty,unit_price,addons)")
       .eq("id", id)
       .maybeSingle(),
     getSettings(),
@@ -82,7 +82,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
 
         <p className="bill-title">TAX INVOICE</p>
         <div className="bill-meta">
-          <span>Bill #{o.order_no}</span>
+          <span>{o.invoice_no ? `Invoice ${o.invoice_no}` : `Bill #${o.order_no}`}</span>
           <span>{when.format(new Date(o.placed_at))}</span>
           <span>{o.place}</span>
           {o.guest_name && <span>{o.guest_name}</span>}

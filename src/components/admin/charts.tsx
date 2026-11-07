@@ -45,7 +45,7 @@ export function TrendChart({ data }: { data: { label: string; sales: number; ord
 }
 
 /** Orders by hour of the day: shows the rush. The busiest hour is highlighted. */
-/** Orders by hour. Shows the cafe's opening hours (an hour outside them still appears if it had orders). */
+/** Orders by hour. Shows the restaurant's opening hours (an hour outside them still appears if it had orders). */
 export function HourChart({ data, from = 7, to = 22 }: { data: { hour: number; orders: number }[]; from?: number; to?: number }) {
   const shown = data.filter((d) => (d.hour >= from && d.hour <= to) || d.orders > 0);
   const max = Math.max(1, ...shown.map((d) => d.orders));

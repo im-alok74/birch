@@ -11,6 +11,7 @@ const REGISTER_ERRORS: Record<string, string> = {
   weak_password: "Use a password of at least 8 characters.",
   invalid_identifier: "Enter a 10-digit Indian mobile number or a valid email.",
   already_registered: "That number or email already has an account. Sign in instead.",
+  use_google: "Please use Continue with Google to create an account.",
   busy: "Too many sign-ups right now. Please try again in a few minutes.",
 };
 

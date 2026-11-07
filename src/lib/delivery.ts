@@ -5,7 +5,7 @@ export type DeliveryRules = {
   max_km: number;
   free_above: number; // 0 = never free
   min_order: number;
-  lat: number; // the cafe
+  lat: number; // the restaurant
   lng: number;
 };
 

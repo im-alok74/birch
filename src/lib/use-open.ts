@@ -7,5 +7,5 @@ const everyMinute = (cb: () => void) => {
   return () => clearInterval(id);
 };
 
-/** Open or closed by the cafe's clock, rechecked every minute. Assumed open on the server; placing an order checks again. */
+/** Open or closed by the restaurant's clock, rechecked every minute. Assumed open on the server; placing an order checks again. */
 export const useOpen = (hours: Hours) => useSyncExternalStore(everyMinute, () => isOpenNow(hours), () => true);

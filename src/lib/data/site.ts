@@ -14,8 +14,9 @@ export type Contact = {
 export type Legal = { entity: string; tagline: string; fssai: string; fssai_valid_to: string; gst_number: string };
 export type Flags = { delivery: boolean; referrals: boolean; popups: boolean; loyalty: boolean; blog: boolean };
 export type RoomRules = { count: number; price: number; gst_percent: number; first_stay_discount_percent: number };
+export type Security = { google_login: boolean; require_google: Partial<Record<"dine_in" | "takeaway" | "delivery" | "room" | "banquet", boolean>> };
 export type TemplateName = "minimal" | "expressive";
-export type SiteSettings = { hours: Hours; contact: Contact; legal: Legal; flags: Flags; tax: { gst_percent: number }; delivery: DeliveryRules; rooms?: RoomRules; template?: { name: TemplateName }; ops?: { enforce_hours?: boolean } };
+export type SiteSettings = { hours: Hours; contact: Contact; legal: Legal; flags: Flags; tax: { gst_percent: number }; delivery: DeliveryRules; rooms?: RoomRules; template?: { name: TemplateName }; ops?: { enforce_hours?: boolean }; security?: Security };
 
 /** Which public look is switched on. Expressive unless the owner picks Minimal in Admin > Design. */
 export const templateOf = (s: Pick<SiteSettings, "template">): TemplateName => (s.template?.name === "minimal" ? "minimal" : "expressive");

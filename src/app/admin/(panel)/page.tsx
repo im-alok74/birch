@@ -1,3 +1,4 @@
+import { openMinutes } from "@/lib/hours";
 import Link from "next/link";
 import { DeltaBadge, Donut, HourChart, RankBars, TrendChart } from "@/components/admin/charts";
 import { OrderRows } from "@/components/admin/order-rows";
@@ -107,7 +108,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // ---- Owner and manager: the numbers.
   const [a, settings] = await Promise.all([getDashboard(await createClient(), staff.cafeId, days), getSettings()]);
   const openHour = Number(settings.hours.open.slice(0, 2));
-  const closeHour = Math.ceil(Number(settings.hours.close.slice(0, 2)) + Number(settings.hours.close.slice(3, 5)) / 60) - 1;
+  const closeHour = Math.ceil((openHour * 60 + openMinutes(settings.hours.open, settings.hours.close)) / 60) - 1;
   const { items, soldOut, hidden, noPhoto } = a.menu;
   const tables = a.tables;
   const recent = a.recent;

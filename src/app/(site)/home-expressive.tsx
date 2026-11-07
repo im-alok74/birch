@@ -1,3 +1,4 @@
+import { openMinutes } from "@/lib/hours";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -152,8 +153,7 @@ async function WaysX() {
 async function StatsX() {
   const [menu, s] = await Promise.all([getMenu(), getSettings()]);
   const dishes = menu.reduce((n, c) => n + c.items.length, 0);
-  const mins = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-  const open = mins(s.hours.close) - mins(s.hours.open);
+  const open = openMinutes(s.hours.open, s.hours.close);
   const stats = [
     { n: dishes, label: "dishes on the menu" },
     { n: menu.length, label: "menu sections" },
@@ -229,7 +229,7 @@ async function ReelX() {
     </div>
   );
   return (
-    <section className="pt-20" aria-label="Photos of the cafe">
+    <section className="pt-20" aria-label="Photos of the restaurant">
       <div className={wrap}>
         <Reveal>
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Inside Birch</p>

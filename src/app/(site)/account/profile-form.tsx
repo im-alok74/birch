@@ -36,7 +36,7 @@ export function ProfileForm({ name, contact, marketing }: { name: string; contac
       <details className={card}>
         <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem] text-nonveg">Delete my account</summary>
         <form action={delAction} className="mt-3 space-y-3">
-          <p className="text-sm text-muted">This removes your profile and favourites for good. Past orders stay in the cafe&apos;s records without your name or number. This cannot be undone.</p>
+          <p className="text-sm text-muted">This removes your profile and favourites for good. Past orders stay in the restaurant&apos;s records without your name or number. This cannot be undone.</p>
           <label className="block text-sm font-medium">Type DELETE to confirm<input name="confirm" autoComplete="off" className={`${input} mt-1`} /></label>
           {del.error && <p role="alert" className="text-sm text-nonveg">{del.error}</p>}
           <button disabled={deleting} className={btn.danger}>{deleting ? "Deleting…" : "Delete my account"}</button>

@@ -7,7 +7,7 @@ import { saveTemplate, type FormState } from "./actions";
 
 const options: { name: TemplateName; title: string; blurb: string; points: string[] }[] = [
   { name: "minimal", title: "Minimal", blurb: "Calm and clean. Lots of space, soft fades, easy to read.", points: ["Quiet scroll animations", "Photo-first sections", "Fast on every phone"] },
-  { name: "expressive", title: "Expressive", blurb: "Loud, playful cafe energy. Built to be remembered and shared.", points: ["Giant kinetic headlines", "Steam, floating beans, spinning badge", "Marquees, stacking cards, count-ups"] },
+  { name: "expressive", title: "Expressive", blurb: "Loud, playful restaurant energy. Built to be remembered and shared.", points: ["Giant kinetic headlines", "Steam, floating beans, spinning badge", "Marquees, stacking cards, count-ups"] },
 ];
 
 /** Tiny stand-ins for each look, drawn with plain boxes so the choice is visual. */

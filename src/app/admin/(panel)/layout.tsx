@@ -28,7 +28,7 @@ function groupsFor(role: Role): NavGroup[] {
       { title: "Website", links: [{ href: "/admin/design", label: "Design", icon: "palette" }] },
     );
   }
-  if (role === "owner") groups.push({ title: "Team", links: [{ href: "/admin/staff", label: "Staff", icon: "users" }, { href: "/admin/audit", label: "Audit log", icon: "list" }] });
+  if (role === "owner") groups.push({ title: "Team", links: [{ href: "/admin/security", label: "Security", icon: "key" }, { href: "/admin/staff", label: "Staff", icon: "users" }, { href: "/admin/audit", label: "Audit log", icon: "list" }] });
   groups.push({ title: "You", links: [{ href: "/admin/password", label: "Change password", icon: "key" }] });
   return groups;
 }

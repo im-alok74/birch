@@ -6,7 +6,7 @@ import { TOO_MANY, clientIp, rateLimit } from "@/lib/rate-limit";
 
 export type Quote = { ok: true; km: number; fee: number; lat: number; lng: number; label: string; tooFar: boolean } | { ok: false; error: string };
 
-const UA = { "User-Agent": "BirchRestaurant/1.0", "Accept-Language": "en" };
+const UA = { "User-Agent": "BirchRestaurant/1.0 (https://birchrestro.com)", "Accept-Language": "en" };
 const input = z.object({
   address: z.string().trim().max(300).optional(),
   lat: z.number().min(-90).max(90).optional(),
@@ -31,7 +31,7 @@ async function geocode(address: string) {
 
 async function lookup(address: string) {
   const q = /patna/i.test(address) ? address : `${address}, Patna`;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&viewbox=75.55,27.15,76.05,26.65&q=${encodeURIComponent(q)}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&viewbox=84.6,25.75,85.15,25.3&q=${encodeURIComponent(q)}`;
   const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(6000) });
   if (!res.ok) return null;
   const hit = ((await res.json()) as { lat: string; lon: string; display_name: string }[])[0];

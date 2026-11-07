@@ -15,7 +15,7 @@ export default async function DeliveryPage() {
   return (
     <>
       <h1 className="mb-1 display text-4xl">Delivery</h1>
-      <p className="mb-4 text-sm text-muted">Priced by road distance from the cafe, like a ride app. The rates below are starting values: set your own.</p>
+      <p className="mb-4 text-sm text-muted">Priced by road distance from the restaurant, like a ride app. The rates below are starting values: set your own.</p>
       <DeliveryForm rules={get("delivery") as unknown as DeliveryRules} enabled={Boolean(get("flags").delivery)} />
     </>
   );

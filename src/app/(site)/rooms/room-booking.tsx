@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPrice, waHref } from "@/lib/format";
+import { GoogleButton } from "@/components/google-button";
+import { GOOGLE_REQUIRED, GOOGLE_REQUIRED_TEXT } from "@/lib/google";
 import { createClient } from "@/lib/supabase/browser";
 
 type Quote =
@@ -33,6 +35,7 @@ export function RoomBooking({ total, whatsapp, discountPercent }: { total: numbe
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needGoogle, setNeedGoogle] = useState(false);
   const [done, setDone] = useState<(Extract<Quote, { ok: true }> & { id: string }) | null>(null);
 
   // Live price and availability, a moment after the guest stops typing.
@@ -58,7 +61,7 @@ export function RoomBooking({ total, whatsapp, discountPercent }: { total: numbe
     setBusy(true);
     const { data, error: err } = await createClient().rpc("request_room_booking", { p_name: name, p_phone: phone.replace(/[\s-]/g, ""), p_check_in: checkIn, p_check_out: checkOut, p_rooms: rooms, p_guests: guests, p_note: note || null });
     setBusy(false);
-    if (err) return setError(err.code === "P0001" ? err.message : "Could not send your request. Please call us.");
+    if (err) return err.message === GOOGLE_REQUIRED ? (setError(GOOGLE_REQUIRED_TEXT), setNeedGoogle(true)) : setError(err.code === "P0001" ? err.message : "Could not send your request. Please call us.");
     setDone(data as Extract<Quote, { ok: true }> & { id: string });
   }
 
@@ -114,6 +117,7 @@ export function RoomBooking({ total, whatsapp, discountPercent }: { total: numbe
       <label className={label}>Anything we should know? (optional)<textarea className={`${input} mt-1 min-h-20 py-3`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></label>
 
       {error && <p role="alert" className="text-sm text-nonveg">{error}</p>}
+      {needGoogle && <GoogleButton next="/rooms" />}
       <button disabled={busy || (quote !== null && !quote.ok)} className="min-h-12 w-full rounded-full bg-brand text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">
         {busy ? "Sending…" : "Send booking request"}
       </button>

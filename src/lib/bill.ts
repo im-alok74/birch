@@ -3,7 +3,7 @@
 
 export type BillItem = { name: string; variant_name: string | null; qty: number; unit_price: number | string; addons: { name: string; price: number | string }[] };
 export type BillOrder = {
-  order_no: number; placed_at: string; order_type: "dine_in" | "takeaway" | "delivery"; place: string;
+  order_no: number; invoice_no?: string | null; placed_at: string; order_type: "dine_in" | "takeaway" | "delivery"; place: string;
   guest_name: string | null; guest_phone: string | null; delivery_address: string | null;
   subtotal: number | string; discount: number | string; tax: number | string; delivery_charge: number | string; total: number | string;
   payment_status: string; items: BillItem[];
@@ -33,7 +33,7 @@ export function billText(o: BillOrder, shop: BillShop): string {
   if (shop.address) L.push(shop.address);
   if (shop.gstin) L.push(`GSTIN: ${shop.gstin}`);
   L.push("");
-  L.push(`Bill #${o.order_no}  |  ${when(o.placed_at)}`);
+  L.push(`${o.invoice_no ? `Invoice ${o.invoice_no}` : `Bill #${o.order_no}`}  |  ${when(o.placed_at)}`);
   L.push(o.place);
   if (o.guest_name) L.push(`Name: ${o.guest_name}`);
   L.push("");

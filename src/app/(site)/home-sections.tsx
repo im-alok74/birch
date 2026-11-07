@@ -223,7 +223,7 @@ export async function Album() {
       <div className="mt-8 columns-2 gap-3 md:columns-3 [&>*]:mb-3">
         {shown.map((g, i) => (
           <Reveal key={g.id} delay={(i % 3) * 0.06}>
-            <Image src={g.url} alt="Inside Birch cafe" width={g.width} height={g.height} sizes="(min-width: 768px) 33vw, 50vw" placeholder="blur" blurDataURL={g.blur} className={`w-full rounded-3xl object-cover ${i % 3 === 1 ? "aspect-[4/5]" : "aspect-[3/4]"}`} />
+            <Image src={g.url} alt="Inside Birch restaurant" width={g.width} height={g.height} sizes="(min-width: 768px) 33vw, 50vw" placeholder="blur" blurDataURL={g.blur} className={`w-full rounded-3xl object-cover ${i % 3 === 1 ? "aspect-[4/5]" : "aspect-[3/4]"}`} />
           </Reveal>
         ))}
       </div>

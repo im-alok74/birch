@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { btn, input } from "@/components/admin/ui";
+import { GoogleButton } from "@/components/google-button";
 import { register, signIn, type AuthState } from "./actions";
 
 function Password({ name, label, autoComplete }: { name: string; label: string; autoComplete: string }) {
@@ -20,7 +21,7 @@ function Password({ name, label, autoComplete }: { name: string; label: string; 
 }
 
 /** Sign in or create an account with a mobile number or email and a password. */
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, google = false }: { next: string; google?: boolean }) {
   const [mode, setMode] = useState<"signin" | "register">("signin");
   const [inState, inAction, signingIn] = useActionState<AuthState, FormData>(signIn, {});
   const [regState, regAction, registering] = useActionState<AuthState, FormData>(register, {});
@@ -42,6 +43,12 @@ export function LoginForm({ next }: { next: string }) {
   );
   return (
     <div>
+      {google && (
+        <div className="mb-5">
+          <GoogleButton next={next} />
+          <p className="mt-4 text-center text-xs uppercase tracking-widest text-muted">or</p>
+        </div>
+      )}
       <div role="tablist" aria-label="Sign in or create an account" className="mb-5 flex gap-1 rounded-full border border-border bg-background p-1">
         {tab("signin", "Sign in")}
         {tab("register", "Create account")}

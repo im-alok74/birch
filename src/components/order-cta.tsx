@@ -9,7 +9,7 @@ export function ViewMenuLink({ hours, className }: { hours: Hours; className: st
   return useOpen(hours) ? <Link href="/menu" className={className}>View menu</Link> : null;
 }
 
-/** "Order now" while the cafe is open; "See the menu" when it is closed, because orders are refused until it opens. */
+/** "Order now" while the restaurant is open; "See the menu" when it is closed, because orders are refused until it opens. */
 export function OrderCta({ hours, className }: { hours: Hours; className: string }) {
   const open = useOpen(hours);
   return (

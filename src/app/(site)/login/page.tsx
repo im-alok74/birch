@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getCustomer, safeNext } from "@/lib/customer";
+import { getSettings } from "@/lib/data/site";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in", robots: { index: false } };
@@ -9,7 +10,8 @@ export const metadata = { title: "Sign in", robots: { index: false } };
 async function Gate({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = safeNext((await searchParams).next);
   if (await getCustomer()) redirect(next);
-  return <LoginForm next={next} />;
+  const s = await getSettings();
+  return <LoginForm next={next} google={Boolean(s.security?.google_login)} />;
 }
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {

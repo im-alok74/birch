@@ -135,7 +135,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     let queued: ReturnType<typeof setTimeout> | undefined;
     const reload = () => {
       clearTimeout(queued);
-      queued = setTimeout(load, 300);
+      queued = setTimeout(load, 800);
     };
     const channel = sb.current
       .channel("kitchen")
@@ -152,7 +152,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
 
   useEffect(() => {
     // Realtime is the main path; this is the safety net, so it is slow while the socket is up and idle while the screen is off.
-    const id = setInterval(() => !document.hidden && load(), live ? 30_000 : 5_000);
+    const id = setInterval(() => !document.hidden && load(), live ? 60_000 : 5_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     const wake = () => !document.hidden && load();
     window.addEventListener("online", load);

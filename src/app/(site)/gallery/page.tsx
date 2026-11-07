@@ -19,7 +19,7 @@ async function Grid() {
       {images.map((g, i) => (
         <li key={g.id}>
           <Reveal delay={(i % 3) * 0.05}>
-            <Image src={g.url} alt={`Inside Birch cafe, photo ${i + 1}`} width={g.width} height={g.height} sizes="(min-width: 768px) 33vw, 50vw" placeholder="blur" blurDataURL={g.blur} className="aspect-[3/4] w-full rounded-[var(--radius-card)] object-cover" />
+            <Image src={g.url} alt={`Inside Birch restaurant, photo ${i + 1}`} width={g.width} height={g.height} sizes="(min-width: 768px) 33vw, 50vw" placeholder="blur" blurDataURL={g.blur} className="aspect-[3/4] w-full rounded-[var(--radius-card)] object-cover" />
           </Reveal>
         </li>
       ))}

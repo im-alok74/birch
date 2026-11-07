@@ -28,8 +28,14 @@ export function inWindow(minutes: number, from: string | null, to: string | null
 
 export function isOpenNow(h: Hours, now: Date = new Date()) {
   const { minutes, day } = istClock(now);
-  if (h.weekly_off.includes(day)) return false;
+  if ((h.weekly_off ?? []).includes(day)) return false;
   return inWindow(minutes, h.open, h.close);
+}
+
+/** Minutes the restaurant is open in a day: a close at or before the open ("00:00") means it runs to midnight or beyond. */
+export function openMinutes(open: string, close: string) {
+  const a = toMin(open), b = toMin(close);
+  return b > a ? b - a : b + 1440 - a;
 }
 
 /** "11:00" -> "11:00 AM" */

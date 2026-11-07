@@ -55,6 +55,8 @@ export async function SiteFooter() {
           <ul>
             <li><AccountLink className={link} /></li>
             <li><Link className={link} href="/privacy">Privacy policy</Link></li>
+            <li><Link className={link} href="/terms">Terms of use</Link></li>
+            <li><Link className={link} href="/refund">Cancellation</Link></li>
             <li><a className={link} href={contact.instagram} target="_blank" rel="noopener noreferrer">Instagram</a></li>
           </ul>
         </nav>
@@ -67,7 +69,7 @@ export async function SiteFooter() {
         </address>
       </div>
       <div className="mx-auto max-w-6xl border-t border-white/10 px-4 pt-6 text-xs leading-relaxed text-white/50">
-        FSSAI Lic. No. {legal.fssai} · GST {legal.gst_number} · {legal.entity}. Menu prices as shown in the cafe; taxes as applicable.
+        {legal.fssai ? `FSSAI Lic. No. ${legal.fssai} · ` : ""}GST {legal.gst_number} · {legal.entity}. Menu prices as shown in the restaurant; taxes as applicable.
       </div>
     </footer>
   );
