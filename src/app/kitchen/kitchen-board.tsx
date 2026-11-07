@@ -12,11 +12,11 @@ type KItem = { id: string; name: string; variant_name: string | null; qty: numbe
 type KOrder = {
   id: string; order_no: number; status: OrderStatus; payment_status: string; payment_method: string; order_type: "dine_in" | "takeaway" | "delivery";
   note: string | null; guest_name: string | null; guest_phone: string | null; total: number; placed_at: string; bench: { label: string } | null; items: KItem[];
-  table_hint: string | null; delivery_address: string | null; delivery_km: number | null; delivery_charge: number;
+  table_hint: string | null; delivery_address: string | null; delivery_km: number | null; delivery_lat: number | null; delivery_lng: number | null; delivery_charge: number;
 };
 type Request = { id: string; kind: "waiter" | "bill"; created_at: string; bench: { label: string } | null };
 
-const SELECT = "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,total,placed_at,table_hint,delivery_address,delivery_km,delivery_charge,bench:benches(label),items:order_items(id,name,variant_name,qty,addons,note)";
+const SELECT = "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,bench:benches(label),items:order_items(id,name,variant_name,qty,addons,note)";
 const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
   received: { to: "preparing", label: "Start preparing" },
   preparing: { to: "ready", label: "Mark ready" },
@@ -27,7 +27,7 @@ const placeLabel = (o: KOrder) => o.bench?.label ?? (o.table_hint ? `Table ${o.t
 const minutesAgo = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 
 type Size = { id: string; name: string; available: boolean };
-export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: { id: string; name: string; soldOut: boolean; sizes: Size[] }[] }) {
+export function KitchenBoard({ actions, dishes, canBill = false }: { actions: ReactNode; canBill?: boolean; dishes: { id: string; name: string; soldOut: boolean; sizes: Size[] }[] }) {
   const sb = useRef(createClient());
   const [orders, setOrders] = useState<KOrder[] | null>(null);
   const [requests, setRequests] = useState<Request[]>([]);
@@ -38,6 +38,10 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
   const [soundOn, setSoundOn] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [printing, setPrinting] = useState<{ o: KOrder; at: number } | null>(null);
+  // Auto-print: a new order's ticket is queued and printed one at a time. Remembered on this computer.
+  const [autoPrint, setAutoPrint] = useState(false);
+  const autoPrintRef = useRef(false);
+  const [printQueue, setPrintQueue] = useState<KOrder[]>([]);
   const [filter, setFilter] = useState<"all" | KOrder["order_type"]>("all");
   const [soldPanel, setSoldPanel] = useState(false);
   const [dishQ, setDishQ] = useState("");
@@ -86,6 +90,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
         const added = list.filter((x) => !seen.current!.has(x.id) && x.status === "received").map((x) => x.id);
         if (added.length) {
           beep(true);
+          if (autoPrintRef.current) setPrintQueue((q) => [...q, ...list.filter((x) => added.includes(x.id))]);
           setFresh((f) => new Set([...f, ...added]));
           setTimeout(() => setFresh((f) => new Set([...f].filter((id) => !added.includes(id)))), 10_000);
         }
@@ -135,6 +140,41 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
       document.removeEventListener("visibilitychange", wake);
     };
   }, [load, live]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const on = localStorage.getItem("birch.autoprint") === "1";
+        autoPrintRef.current = on;
+        setAutoPrint(on);
+      } catch {
+        /* storage blocked: auto-print stays off */
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // One ticket at a time: when nothing is printing, take the next queued order.
+  useEffect(() => {
+    if (printing || !printQueue.length) return;
+    const t = setTimeout(() => {
+      setPrinting({ o: printQueue[0], at: Date.now() });
+      setPrintQueue((q) => q.slice(1));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [printing, printQueue]);
+
+  function toggleAutoPrint() {
+    const next = !autoPrintRef.current;
+    autoPrintRef.current = next;
+    setAutoPrint(next);
+    if (!next) setPrintQueue([]);
+    try {
+      localStorage.setItem("birch.autoprint", next ? "1" : "0");
+    } catch {
+      /* storage blocked: this session still follows the switch */
+    }
+  }
 
   useEffect(() => {
     if (!printing) return;
@@ -237,7 +277,12 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
               {o.delivery_address && (
                 <p className="mt-1.5 text-base">
                   <span className="font-semibold">Deliver to:</span> {o.delivery_address} <span className="text-muted">({o.delivery_km} km)</span>{" "}
-                  <a className="underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.delivery_address)}`}>Map</a>
+                  <a className="underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${o.delivery_lat != null && o.delivery_lng != null ? `${o.delivery_lat},${o.delivery_lng}` : encodeURIComponent(o.delivery_address)}`}>{o.delivery_lat != null ? "Map (their GPS pin)" : "Map"}</a>
+                </p>
+              )}
+              {o.order_type === "delivery" && o.status === "received" && (
+                <p className="mt-2 rounded-lg bg-info/15 p-2 text-base font-medium">
+                  New delivery: check the address and call {o.guest_phone ? <a className="underline" href={`tel:${o.guest_phone}`}>{o.guest_phone}</a> : "the customer"} to verify, then accept it or cancel.
                 </p>
               )}
             </div>
@@ -268,6 +313,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
             <div className="flex gap-2 text-base">
               {BACK[o.status] && o.status !== "served" && <button disabled={pending} onClick={() => rpc("set_order_status", { p_id: o.id, p_status: BACK[o.status]! })} className="min-h-12 flex-1 rounded-xl border border-border disabled:opacity-60">Back</button>}
               <button onClick={() => setPrinting({ o, at: Date.now() })} className="min-h-12 flex-1 rounded-xl border border-border">Print KOT</button>
+              {canBill && <a href={`/bill/${o.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-border">Bill</a>}
               {o.status !== "served" && o.payment_status !== "paid" && (
                 <button disabled={pending} onClick={() => confirm(`Cancel order #${o.order_no}?`) && rpc("set_order_status", { p_id: o.id, p_status: "cancelled" })} className="min-h-12 flex-1 rounded-xl border border-nonveg text-nonveg disabled:opacity-60">Cancel</button>
               )}
@@ -315,6 +361,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
             </div>
             <div className="flex items-center gap-2">
               <button onClick={() => setSoldPanel(true)} className="min-h-11 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium">Sold out / discontinued{soldCount ? ` (${soldCount})` : ""}</button>
+              <button onClick={toggleAutoPrint} aria-pressed={autoPrint} className="min-h-11 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium">{autoPrint ? "Auto-print KOT: on" : "Auto-print KOT: off"}</button>
               <button onClick={toggleSound} aria-pressed={soundOn} className="min-h-11 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium">{soundOn ? "Sound on" : "Turn sound on"}</button>
               {actions}
             </div>

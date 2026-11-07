@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { HERO_POSTER, HERO_VIDEO } from "@/lib/hero";
+import { HeroVideo } from "@/components/hero-video";
+import { HERO_POSTER } from "@/lib/hero";
 import { Beans, CoffeeHero, SpinBadge, SplitText, Wave } from "@/components/fx/fx";
 import { CountUp, Magnetic } from "@/components/fx/fx-client";
 import { ArrowIcon, BagIcon, QrIcon, ScooterIcon } from "@/components/icons";
@@ -23,9 +24,7 @@ async function HeroX() {
       <Announcement open={s.hours.open} close={s.hours.close} />
       <section className="relative isolate overflow-hidden bg-espresso text-[#fbf6ef]">
         <div aria-hidden className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: `url(${HERO_POSTER})` }} />
-        <video aria-hidden autoPlay muted loop playsInline preload="metadata" poster={HERO_POSTER} className="hero-video absolute inset-0 -z-10 h-full w-full object-cover">
-          <source src={HERO_VIDEO} />
-        </video>
+        <HeroVideo />
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-espresso/80 via-espresso/60 to-espresso/90" />
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-screen" style={{ backgroundImage: GRAIN }} />
         <div className={`${wrap} relative grid min-h-[calc(100svh-6rem)] items-center gap-10 py-14 md:grid-cols-[1.2fr_1fr] lg:grid-cols-[1.35fr_1fr]`}>

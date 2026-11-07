@@ -4,6 +4,7 @@ import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { placeOrder } from "@/app/t/[code]/actions";
+import { dineInScanned } from "@/lib/bench";
 import { cart, useCart, type CartLine } from "@/lib/cart";
 import { deliveryFee, type DeliveryRules } from "@/lib/delivery";
 import { quoteDelivery, type Quote } from "@/lib/delivery-actions";
@@ -53,7 +54,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
   const { lines, note, subtotal, count } = useCart();
   // Scanned a table QR: dine in at that table, nothing to choose. From the website: dine in, takeaway or delivery.
   const kinds: Kind[] = code ? ["dine_in"] : deliveryEnabled ? ["dine_in", "takeaway", "delivery"] : ["dine_in", "takeaway"];
-  const [kind, setKind] = useState<Kind>(code ? "dine_in" : "takeaway");
+  const [kind, setKind] = useState<Kind>(code || dineInScanned() ? "dine_in" : "takeaway");
   const [guest, setGuest] = useState<Guest>(() => prefill ?? loadGuest());
   const [tableHint, setTableHint] = useState("");
   const [address, setAddress] = useState("");
@@ -200,7 +201,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
                 <label className="mt-3 block text-sm font-medium">
                   Your table number
                   <input value={tableHint} onChange={(e) => setTableHint(e.target.value)} maxLength={20} inputMode="numeric" placeholder="For example 7" className={field} />
-                  <span className="mt-1 block text-xs font-normal text-muted">Tip: scanning the QR code on your table fills this in for you.</span>
+                  <span className="mt-1 block text-xs font-normal text-muted">Enter the number shown on your table.</span>
                 </label>
               )}
             </fieldset>

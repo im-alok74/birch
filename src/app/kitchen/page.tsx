@@ -12,6 +12,7 @@ async function Gate() {
   const { data } = await (await createClient()).from("items").select("id,name,sold_out,variants:item_variants(id,name,available,sort)").order("name");
   return (
     <KitchenBoard
+      canBill={staff.role !== "kitchen"}
       dishes={(data ?? []).map((d) => ({
         id: d.id as string,
         name: d.name as string,

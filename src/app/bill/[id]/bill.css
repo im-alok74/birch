@@ -1,0 +1,43 @@
+/* Customer bill: 80 mm receipt paper, black on white. The bill is 72 mm wide so it fits the roll with a small margin each side.
+   No page size is set on purpose: the receipt printer's own paper setting decides the roll, so a long bill is never cut into pages. */
+@page bill { margin: 0; }
+
+.bill {
+  page: bill;
+  width: 72mm;
+  margin: 0 auto 2rem;
+  padding: 4mm 0 8mm;
+  color: #000;
+  background: #fff;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 3.4mm;
+  line-height: 1.25;
+  box-shadow: 0 1px 12px rgb(0 0 0 / 0.12);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.bill, .bill * { box-sizing: border-box; }
+.bill p { margin: 0; }
+@media print { .bill { box-shadow: none; margin: 0 auto; } }
+
+.bill-head { text-align: center; padding-bottom: 2mm; border-bottom: 0.4mm dashed #000; }
+.bill-brand { font-size: 7mm; font-weight: 800; letter-spacing: 1.8mm; padding-left: 1.8mm; }
+.bill-sub { font-size: 2.8mm; letter-spacing: 0.4mm; text-transform: uppercase; }
+.bill-small { font-size: 3mm; }
+.bill-title { text-align: center; font-weight: 800; letter-spacing: 0.8mm; margin: 2mm 0; }
+.bill-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5mm 3mm; font-size: 3.1mm; padding-bottom: 2mm; border-bottom: 0.4mm dashed #000; }
+.bill-addr { margin-top: 1.5mm; }
+
+.bill-items { width: 100%; border-collapse: collapse; margin: 2mm 0; }
+.bill-items th { text-align: left; font-size: 3mm; padding: 1mm 0; border-bottom: 0.3mm solid #000; }
+.bill-items th:nth-child(n + 2), .bill-items td:nth-child(n + 2) { text-align: right; padding-left: 1.5mm; white-space: nowrap; }
+.bill-items td { padding: 1mm 0; vertical-align: top; }
+.bill-addon { display: block; font-size: 2.9mm; padding-left: 2mm; }
+
+.bill-sums { margin: 0; padding-top: 2mm; border-top: 0.4mm dashed #000; }
+.bill-sums div { display: flex; justify-content: space-between; padding: 0.4mm 0; }
+.bill-sums dt, .bill-sums dd { margin: 0; }
+.bill-sums .bill-total { font-size: 5mm; font-weight: 800; border-top: 0.4mm solid #000; margin-top: 1.5mm; padding-top: 1.5mm; }
+.bill-pay { text-align: center; font-weight: 800; letter-spacing: 0.8mm; margin-top: 2mm; }
+.bill-foot { text-align: center; margin-top: 3mm; font-size: 3mm; }

@@ -54,6 +54,7 @@ export function OrdersTable({ orders }: { orders: FullOrder[] }) {
                     {o.delivery_address && <div className="sm:col-span-2"><dt className="text-muted">Deliver to</dt><dd>{o.delivery_address}{o.delivery_km ? ` (${o.delivery_km} km)` : ""}</dd></div>}
                     {o.note && <div className="sm:col-span-2"><dt className="text-muted">Note</dt><dd>{o.note}</dd></div>}
                   </dl>
+                  <a href={`/bill/${o.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 font-medium">Open bill (print or WhatsApp)</a>
                 </div>
               )}
             </li>

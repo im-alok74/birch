@@ -12,7 +12,7 @@ export default function OpengraphImage() {
         <div style={{ display: "flex", fontSize: 40, letterSpacing: 8, color: "#c9a25b", textTransform: "uppercase", fontFamily: "sans-serif" }}>Amhara, Patna</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: 150, lineHeight: 1, fontStyle: "italic", color: "#c9a25b" }}>Birch</div>
-          <div style={{ display: "flex", fontSize: 54, marginTop: 24 }}>Cafe &amp; Restro. Coffee, food, and a table that&apos;s waiting.</div>
+          <div style={{ display: "flex", fontSize: 54, marginTop: 24 }}>Restaurant, banquet and rooms. A table that&apos;s waiting.</div>
         </div>
         <div style={{ display: "flex", fontSize: 32, color: "#d9cbbd", fontFamily: "sans-serif" }}>Restaurant · Banquet · Rooms · Dine in · Takeaway</div>
       </div>

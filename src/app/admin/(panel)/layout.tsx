@@ -16,6 +16,7 @@ function groupsFor(role: Role): NavGroup[] {
       links: [
         { href: "/admin", label: "Dashboard", icon: "grid" },
         ...(boss ? [{ href: "/admin/orders", label: "Orders", icon: "receipt" as const }] : []),
+        ...(boss ? [{ href: "/admin/customers", label: "Customers", icon: "users" as const }] : []),
         { href: "/kitchen", label: "Kitchen", icon: "flame" },
       ],
     },

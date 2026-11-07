@@ -37,10 +37,10 @@ export async function Hero() {
         <div>
           <p className={eyebrow}>Amhara, Patna · Rooms, Restaurant &amp; Banquet</p>
           <h1 className="display mt-4 text-[2.9rem] leading-[1.02] sm:text-6xl lg:text-7xl">
-            Good coffee, good food &amp; a table that&apos;s <em className="text-brand">waiting.</em>
+            Good food, warm company &amp; a table that&apos;s <em className="text-brand">waiting.</em>
           </h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-muted md:text-lg">
-            Tandoor kebabs, Indian mains, Chinese, pizza and coffee. Scan the QR on your table, take it away, or get it delivered across Patna.
+            Tandoor kebabs, Indian mains, Chinese and pizza. Scan the QR on your table, take it away, or get it delivered across Patna.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <OrderCta hours={s.hours} className={primary} />
@@ -68,7 +68,7 @@ export async function Hero() {
 }
 
 export function Ticker() {
-  const words = ["Coffee", "Breakfast", "Pizza", "Pasta", "Indian mains", "Chinese", "Desserts", "Cold brew", "Shakes", "Catering"];
+  const words = ["Kebabs", "Biryani", "Indian mains", "Chinese", "Pizza", "Burgers", "Shakes", "Desserts", "Banquet", "Rooms"];
   const row = [...words, ...words];
   return (
     <div className="overflow-hidden bg-brand py-3 text-brand-foreground" aria-hidden>
@@ -293,11 +293,11 @@ export async function OffersTeaser() {
 export async function Faq() {
   const s = await getSettings();
   const items: [string, string][] = [
-    ["What time are you open?", `Every day, ${formatTime(s.hours.open)} to ${formatTime(s.hours.close)}. There is no weekly off.`],
+    ["What time are you open?", `We are open from ${formatTime(s.hours.open)} to ${formatTime(s.hours.close)}.`],
     ["Do I need to download an app?", "No. Scan the QR code on your table, or open this website on your phone, pick your dishes and place the order. You only need your name and phone number."],
     ["How do I pay?", "For dine in and takeaway, pay at the counter. For delivery, pay the delivery person in cash or UPI when your order arrives."],
-    ...(s.flags.delivery ? [["How is delivery priced?", `By road distance from the cafe, like a ride app: ${formatPrice(s.delivery.base_fare)} for the first ${s.delivery.base_km} km, then ${formatPrice(s.delivery.per_km)} per km, up to ${s.delivery.max_km} km. You see the exact fee before you place the order.`] as [string, string]] : []),
-    ["Can I get breakfast delivered?", "Breakfast is on the menu all day for dine in and takeaway, but it is not part of delivery. The cart tells you if something in it cannot be delivered."],
+    ...(s.flags.delivery ? [["How is delivery priced?", `By road distance from the restaurant, like a ride app: ${formatPrice(s.delivery.base_fare)} for the first ${s.delivery.base_km} km, then ${formatPrice(s.delivery.per_km)} per km, up to ${s.delivery.max_km} km. You see the exact fee before you place the order.`] as [string, string]] : []),
+    ["Do you have a banquet hall and rooms?", `Yes. Birch has a banquet hall for weddings and events, and comfortable rooms. Call or WhatsApp ${s.contact.phone.replace("+91", "+91 ")} with your dates and number of guests.`],
     ["Which dishes are vegetarian?", "Every dish carries a green (vegetarian) or red (non-vegetarian) mark, and you can switch on the Veg filter on the menu."],
     ["Do you do catering?", `Yes. Call ${s.contact.phone.replace("+91", "+91 ")} or write to ${s.contact.email} with the date and number of guests.`],
   ];

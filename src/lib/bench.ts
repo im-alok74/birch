@@ -24,3 +24,20 @@ export function useSavedBench(): SavedBench | null {
     return null;
   }
 }
+
+// The one restaurant QR (no table in the code): remembered so the cart opens on "Dine in" and asks for the table number.
+export function markDineIn() {
+  try {
+    localStorage.setItem("birch.dine", String(Date.now()));
+  } catch {
+    /* storage blocked: the guest can still pick Dine in by hand */
+  }
+}
+
+export function dineInScanned(): boolean {
+  try {
+    return Date.now() - Number(localStorage.getItem("birch.dine") ?? 0) < FRESH_MS;
+  } catch {
+    return false;
+  }
+}

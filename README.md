@@ -2,6 +2,30 @@
 
 Website, QR table ordering, kitchen screen and admin panel for Birch, Jaipur. Next.js 16 (App Router, Cache Components), Supabase, Cloudinary.
 
+## Birch operations guide
+
+**One QR for every table.** Admin, Tables and QR, "Print the restaurant QR". The code opens `/scan`, which remembers the guest is dining in and shows the menu. At checkout the guest enters their table number, name and phone, so every order carries them. (Per-table codes still exist under it, optional.) Set `NEXT_PUBLIC_SITE_URL` to the real website address before printing.
+
+**Customers.** Admin, Customers: everyone who has ordered, grouped by phone, with orders, total spent and last order, a WhatsApp link, and a CSV download.
+
+**Bill and WhatsApp.** In the Kitchen screen (owner and manager) press **Bill** on an order, or open it from Admin, Orders. The bill is laid out for an 80 mm printer (GSTIN, CGST and SGST, total). **Send bill on WhatsApp** opens WhatsApp Web, which stays signed in on the billing computer, with the customer's number and the bill typed in; press Send. It cannot send by itself: that needs the paid WhatsApp Business API.
+
+**KOT and bill printing (ATPOS AT-302, 80 mm).**
+1. Install the printer driver, connect by USB or LAN, and make it the Windows default printer.
+2. In the printer's preferences set the paper to the 80 mm roll and turn on "cut after each page" (auto cutter).
+3. Make a Chrome shortcut with `--kiosk-printing` at the end of its target, for example `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing https://YOUR-SITE/kitchen`. Printing from that window goes straight to the default printer, no dialog.
+4. On the Kitchen screen switch **Auto-print KOT** on. Each new order prints its ticket once; orders already on the screen are never reprinted. The choice is remembered on that computer.
+
+**Delivery.** Switched on in the database (`flags.delivery`). Anyone, signed in or not, can open the website, add dishes, choose Delivery, share their location (or type the address), enter their name and phone, and see the exact fee before ordering. The order appears on the Kitchen screen with their address, distance, a map link to their GPS pin, and a call button, marked "check the address and call to verify". Press Start preparing to accept, or Cancel. Rates are in Admin, Delivery (base fare, per km, maximum distance, minimum order).
+
+**Discontinued or sold-out items.** Kitchen screen, "Sold out / discontinued": switch a dish, or one size of it (for example Small pizza), off and on. Owner and manager can also open **Menu control** (Admin, Menu and photos) to change prices, photos, hide or show items. Admin, Menu has a "Discontinued sizes" filter, and each size has a Discontinued tick in the item editor. The database refuses an order for a switched-off size.
+
+**Free plans (Vercel and Supabase).** The app is built to stay small: public pages are cached, so guests cost no database calls; lists are paged on the server; the dashboard is one query; the kitchen uses Realtime with a slow fallback poll that stops while the screen is off; a guest's order tracker polls only their own order; photos and the hero video come from Cloudinary, not from Vercel or Supabase. Things to watch:
+- Supabase Free: 500 MB database, and a project that gets no traffic for a week is paused (a daily restaurant will not hit this). There are no automatic backups on Free, so download Orders and Customers as CSV regularly, or move to Pro.
+- Vercel Hobby is for personal, non-commercial use under Vercel's terms. A restaurant taking orders is commercial, so Vercel Pro is the compliant choice. The code runs the same on either.
+- Cloudinary Free gives 25 credits a month for storage and bandwidth together. The home video is a 15-second, 1 MB loop that is only sent to visitors on a good connection who have not asked to save data.
+- Delivery address lookup uses the free OpenStreetMap service (about one request per second), fine at restaurant volume.
+
 ## Setup
 
 ```bash

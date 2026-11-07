@@ -4,7 +4,7 @@ import { JsonLd, abs, breadcrumbLd, pageMeta } from "@/lib/seo";
 import { PublicMenu } from "./public-menu";
 
 export const metadata = pageMeta({
-  title: "Menu: coffee, breakfast, pizza, pasta and more",
+  title: "Menu: kebabs, Indian mains, Chinese, pizza and more",
   description: "The full Birch menu with prices: kebabs, Indian mains, biryani, Chinese, pizzas, burgers, coffee, shakes and desserts. Order online for dine in, takeaway or delivery in Patna.",
   path: "/menu",
 });

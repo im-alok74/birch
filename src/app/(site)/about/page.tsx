@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/data/site";
 
 export const metadata = pageMeta({
   title: "About Birch, rooms, restaurant and banquet in Patna",
-  description: "Birch is a restaurant, banquet and rooms at Amhara, Patna. Food from the tandoor to pizza, coffee, banquet events and catering on request.",
+  description: "Birch is a restaurant, banquet and rooms at Amhara, Patna. Food from the tandoor to pizza, banquet events and catering on request.",
   path: "/about",
 });
 
@@ -27,7 +27,7 @@ async function Body() {
         ))}
       </dl>
       <p>
-        We serve coffee and tea, breakfast, pizzas, pastas, Indian mains, Chinese, salads and desserts, and you can order straight from your table by scanning the QR code on it.
+        We serve tandoor kebabs, Indian mains, biryani, Chinese, pizzas, burgers, shakes and desserts, and you can order straight from your table by scanning the QR code on it.
       </p>
       <p>
         Come for a long dinner or a family celebration. Our dining room is warm and unhurried, and the banquet hall and rooms are right next door.

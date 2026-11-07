@@ -101,6 +101,3 @@
   .stack > li { position: static; }
   .tilt:hover { transform: none !important; }
 }
-
-/* Home hero video: hidden for reduced motion, the poster frame shows instead. */
-@media (prefers-reduced-motion: reduce) { .hero-video { display: none; } }
