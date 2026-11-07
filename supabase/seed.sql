@@ -1,19 +1,20 @@
 -- Seed: Birch restaurant, settings, 16 tables, menu (see the Menu section below).
 -- Veg flags are inferred from names (eggs count as non-veg) and must be confirmed by the owner.
--- Still to fill in Admin before launch: opening hours and the 14-digit FSSAI licence number (the receipt only shows an application reference).
+-- Still to fill in Admin before launch: the 14-digit FSSAI licence number (the receipt only shows an application reference).
 insert into public.cafes (slug, name) values ('birch', 'Birch Restaurant');
 
 insert into public.settings (cafe_id, key, value)
 select c.id, v.key, v.value::jsonb from public.cafes c, (values
-  ('hours', '{"open":"11:00","close":"22:30","weekly_off":[]}'),
+  ('hours', '{"open":"09:00","close":"00:00","weekly_off":[]}'),
   ('tax', '{"gst_percent":5,"inclusive":false}'),
   ('contact', '{"phone":"+919189491891","whatsapp":"919189491891","email":"birchrestro@gmail.com","address":"19, Near IDBI Bank, Amhara, Patna, Bihar 801103","maps_url":"https://www.google.com/maps/place/Birch+Restaurant+%26+Events/@25.5387406,84.8583644,19z/data=!3m1!4b1!4m8!3m7!1s0x398d559738f65f3b:0x59e2af4bad41b357!8m2!3d25.5387394!4d84.8590081!9m1!1b1!16s%2Fg%2F11z_s6n9pp","instagram":"https://www.instagram.com/birchpatna/"}'),
   ('legal', '{"entity":"Birch Multibiz Private Limited","tagline":"Rooms, Restaurant & Banquet","fssai":"","fssai_valid_to":"","gst_number":"10AAOCB1451F1Z7"}'),
   ('flags', '{"delivery":false,"referrals":false,"popups":false,"loyalty":false,"blog":false}'),
   ('delivery', '{"base_fare":30,"base_km":2,"per_km":10,"max_km":8,"free_above":0,"min_order":0,"lat":25.5387394,"lng":84.8590081}'),
-  ('ops', '{"prep_base_minutes":10,"per_order_minutes":2,"max_orders_per_bench_10min":6,"max_orders_cafe_10min":120,"enforce_hours":false}'),
+  ('ops', '{"prep_base_minutes":10,"per_order_minutes":2,"max_orders_per_bench_10min":6,"max_orders_cafe_10min":60,"enforce_hours":true}'),
   ('template', '{"name":"expressive"}'),
-  ('rooms', '{"count":15,"price":2500,"gst_percent":5,"first_stay_discount_percent":10}')
+  ('rooms', '{"count":15,"price":2500,"gst_percent":5,"first_stay_discount_percent":10}'),
+  ('security', '{"google_login":false,"require_google":{"dine_in":false,"takeaway":false,"delivery":false,"room":false,"banquet":false}}')
 ) as v(key, value) where c.slug = 'birch'
 on conflict (cafe_id, key) do update set value = excluded.value;
 
