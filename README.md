@@ -44,6 +44,18 @@ Website, QR table ordering, kitchen screen and admin panel for Birch, Jaipur. Ne
 - Cloudinary Free gives 25 credits a month for storage and bandwidth together. The site uses photos only (the heavy home video was removed), and Cloudinary resizes each photo for the visitor's screen.
 - Delivery address lookup uses the free OpenStreetMap service (about one request per second), fine at restaurant volume.
 
+## Launch checklist (do these, in order)
+
+1. **Deploy on Vercel (about 3 minutes).** vercel.com, Add New, Project, import `im-alok74/birch` (Vercel asks to connect GitHub once). Add these environment variables: `NEXT_PUBLIC_SITE_URL=https://birchrestro.com`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (both in Supabase, Project settings, API), `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=efgleg53`, and for photo uploads in the admin `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Deploy. Then Settings, Domains, add `birchrestro.com` and set the DNS records Vercel shows at your domain seller.
+2. **Supabase, Authentication, URL configuration:** set Site URL to `https://birchrestro.com` and add `https://birchrestro.com/auth/callback` (and `http://localhost:3000/auth/callback` for testing) to Redirect URLs. Also turn on **Leaked password protection** (Authentication, Providers, Email).
+3. **Rotate the database password** (Supabase, Project settings, Database): it was shared in chat.
+4. **Fill in the facts only you know:** FSSAI licence number (Supabase table `settings`, key `legal`, field `fssai`), delivery rates (Admin, Delivery), check-in and check-out times, room amenities, banquet capacity, and the name of your grievance officer (privacy page says "Grievance Officer" with the restaurant's contact).
+5. **Google sign-in (stops prank orders).** Google Cloud Console, create a project, APIs and Services, OAuth consent screen (External, app name Birch), then Credentials, Create OAuth client ID, Web application. Authorised redirect URI: `https://smdulihzatzpslpazwne.supabase.co/auth/v1/callback`. Copy the client ID and secret into Supabase, Authentication, Providers, Google, switch it on. Then open **Admin, Team, Security**: turn on the switch and tick what should need Google (takeaway, delivery, rooms, banquet are the sensible ones; dine-in is confirmed by the waiter). The page refuses to turn it on until Supabase has Google enabled, so you cannot lock guests out by mistake.
+6. **Dish photos:** only a few dishes have photos yet. Upload the rest in Admin, Menu and photos (owner and manager). Do not copy photos from Pinterest or Google: they belong to their owners; use your own photos or free-to-use ones.
+7. **Vercel Hobby is for non-commercial use** under Vercel's terms; a restaurant should use Vercel Pro (about $20 a month) when it goes live.
+
+**Security and legal, already done:** the database enforces every rule (hours, limits per phone, hotel capacity, who may see what); staff-only functions are closed to the public; customer details on orders are removed after 12 months and order lines after 24 months by a nightly job; tax invoices get one unbroken number per financial year (`BR/26-27/000001`); the website has privacy, terms and cancellation pages. Have a lawyer or CA glance at the three legal pages and the SAC code for room rent before you promote the site.
+
 ## Setup
 
 ```bash
