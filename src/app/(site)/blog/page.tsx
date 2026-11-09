@@ -5,7 +5,7 @@ import { getPosts } from "@/lib/data/site";
 
 export const metadata = pageMeta({
   title: "Blog: stories and recipes",
-  description: "News, stories and recipes from Birch Restaurant, Amhara, Patna.",
+  description: "News, stories and recipes from Birch Restaurant, Amhara, Bihta, Patna.",
   path: "/blog",
 });
 

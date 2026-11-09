@@ -10,11 +10,11 @@ const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], dis
 export const metadata: Metadata = {
   metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
   title: { default: "Birch Restaurant, Patna", template: "%s | Birch Restaurant" },
-  description: "Restaurant, banquet and rooms at Amhara, Patna. Order from your table.",
+  description: "Restaurant, banquet and rooms at Amhara, Bihta, Patna. Order from your table.",
   applicationName: "Birch",
   category: "restaurant",
-  keywords: ["restaurant in Patna", "Birch Restaurant Amhara", "banquet hall Patna", "rooms in Patna", "food delivery Patna", "Birch Restaurant & Events"],
-  openGraph: { type: "website", siteName: "Birch Restaurant", locale: "en_IN", url: "/", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Birch Restaurant, Amhara, Patna" }] },
+  keywords: ["restaurant in Patna", "Birch Restaurant Amhara", "Birch Bihta", "restaurant in Bihta", "banquet hall Bihta", "rooms in Bihta", "banquet hall Patna", "rooms in Patna", "food delivery Patna", "Birch Restaurant & Events"],
+  openGraph: { type: "website", siteName: "Birch Restaurant", locale: "en_IN", url: "/", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Birch Restaurant, Amhara, Bihta, Patna" }] },
   twitter: { card: "summary_large_image", images: ["/twitter-image"] },
   // Set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION to the token Google Search Console gives you.
   verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },

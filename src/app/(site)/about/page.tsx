@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/data/site";
 
 export const metadata = pageMeta({
   title: "About Birch, rooms, restaurant and banquet in Patna",
-  description: "Birch is a restaurant, banquet and rooms at Amhara, Patna. Food from the tandoor to pizza, banquet events and catering on request.",
+  description: "Birch is a restaurant, banquet and rooms at Amhara, Bihta, Patna. Food from the tandoor to pizza, banquet events and catering on request.",
   path: "/about",
 });
 
@@ -16,7 +16,7 @@ async function Body() {
   return (
     <div className="space-y-4 leading-relaxed text-muted">
       <p className="display text-2xl leading-snug text-foreground">
-        Birch is a restaurant, banquet and guest rooms at Amhara, Patna. {legal.tagline}.
+        Birch is a restaurant, banquet and guest rooms at Amhara, Bihta, Patna. {legal.tagline}.
       </p>
       <dl className="grid grid-cols-3 gap-3 text-sm">
         {[["Rooms", "Stay with us"], ["Banquet", "Weddings and events"], ["Catering", "On request"]].map(([k, v]) => (

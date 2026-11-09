@@ -9,8 +9,8 @@ import { breadcrumbLd, hotelLd, JsonLd, pageMeta } from "@/lib/seo";
 import { RoomBooking } from "./room-booking";
 
 export const metadata = pageMeta({
-  title: "Rooms in Amhara, Patna",
-  description: "Comfortable rooms at Birch, Amhara, Patna, next to our restaurant and banquet hall. Send a booking request online, we confirm by phone, and first-time guests get a discount.",
+  title: "Rooms in Bihta, Patna",
+  description: "Comfortable rooms at Birch, Amhara, Bihta, Patna, next to our restaurant and banquet hall. Send a booking request online, we confirm by phone, and first-time guests get a discount.",
   path: "/rooms",
 });
 
@@ -40,7 +40,7 @@ async function Rooms() {
           <ul className="mt-4 space-y-2 text-sm">
             <li>• {r.count} rooms, double bed, writing desk and chair</li>
             <li>• Our restaurant and banquet hall are right here</li>
-            <li>• Amhara, Patna, near IDBI Bank</li>
+            <li>• Amhara, Bihta, Patna, near IDBI Bank</li>
           </ul>
         </div>
         <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-sm">
@@ -69,7 +69,7 @@ async function Rooms() {
           ["How do I book a room?", `Send a booking request on this page with your dates. We call you to confirm. You can also call ${s.contact.phone} or message us on WhatsApp.`],
           ["Do I pay online?", "No. Nothing is paid online. You pay at the hotel by cash or UPI."],
           ["How many rooms does Birch have?", `${r.count} rooms, each with a double bed and a writing desk.`],
-          ["Is there a restaurant on the premises?", "Yes. The Birch restaurant and banquet hall are next to the rooms, at Amhara, Patna, near IDBI Bank."],
+          ["Is there a restaurant on the premises?", "Yes. The Birch restaurant and banquet hall are next to the rooms, at Amhara, Bihta, Patna, near IDBI Bank."],
         ]}
       />
     </div>

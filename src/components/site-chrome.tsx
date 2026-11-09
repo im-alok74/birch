@@ -39,7 +39,7 @@ export async function SiteFooter() {
         <div>
           <Wordmark className="text-5xl !text-white" />
           <p className="mt-2 text-sm text-white/60">{legal.tagline}</p>
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/70">Restaurant, banquet and rooms at Amhara, Patna.</p>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/70">Restaurant, banquet and rooms at Amhara, Bihta, Patna.</p>
           <OpenBadge hours={hours} className="mt-5" />
         </div>
         <nav aria-label="Explore" className="text-sm">

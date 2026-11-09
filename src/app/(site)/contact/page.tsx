@@ -8,8 +8,8 @@ import { telHref, waHref } from "@/lib/format";
 import { formatTime } from "@/lib/hours";
 
 export const metadata = pageMeta({
-  title: "Contact and directions, Amhara Patna",
-  description: "Call, WhatsApp or get directions to Birch Restaurant, near IDBI Bank, Amhara, Patna.",
+  title: "Contact and directions, Amhara, Bihta Patna",
+  description: "Call, WhatsApp or get directions to Birch Restaurant, near IDBI Bank, Amhara, Bihta, Patna.",
   path: "/contact",
 });
 
@@ -43,7 +43,7 @@ async function Details() {
         <p className="display text-2xl">Planning an event?</p>
         <p className="mt-1 text-sm text-[#d9cbbd]">Catering is our other speciality. Call or message us.</p>
       </section>
-      <iframe title="Birch on Google Maps" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="mt-6 h-72 w-full rounded-[var(--radius-card)] border border-border" src={`https://www.google.com/maps?q=${encodeURIComponent("Birch Restaurant & Events, Amhara, Patna")}&output=embed`} />
+      <iframe title="Birch on Google Maps" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="mt-6 h-72 w-full rounded-[var(--radius-card)] border border-border" src={`https://www.google.com/maps?q=${encodeURIComponent("Birch Restaurant & Events, Amhara, Bihta, Patna")}&output=embed`} />
       <div className="mt-10">
         <Faq
           items={[

@@ -3,7 +3,7 @@ import { env } from "@/env";
 import type { SiteSettings } from "@/lib/data/site";
 
 export const SITE_NAME = "Birch Restaurant";
-const SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Birch Restaurant, Amhara, Patna" };
+const SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Birch Restaurant, Amhara, Bihta, Patna" };
 export const abs = (path: string) => new URL(path, env.NEXT_PUBLIC_SITE_URL).toString();
 
 /** Renders a schema.org JSON-LD script. Data is our own, serialised with `<` escaped. */
@@ -72,7 +72,7 @@ export function hotelLd(s: SiteSettings, price: number, image?: string) {
     "@id": abs("/rooms#hotel"),
     name: `${SITE_NAME} Rooms`,
     url: abs("/rooms"),
-    description: "Guest rooms with a double bed and writing desk at Birch, Amhara, Patna, next to the restaurant and banquet hall. Pay at the hotel.",
+    description: "Guest rooms with a double bed and writing desk at Birch, Amhara, Bihta, Patna, next to the restaurant and banquet hall. Pay at the hotel.",
     numberOfRooms: s.rooms?.count,
     paymentAccepted: "Cash, UPI",
     containedInPlace: { "@id": abs("/#restaurant") },
@@ -95,7 +95,7 @@ export function banquetLd(s: SiteSettings, image?: string) {
     "@id": abs("/banquet#venue"),
     name: `${SITE_NAME} Banquet Hall`,
     url: abs("/banquet"),
-    description: "Banquet hall for weddings, receptions, engagements, birthdays and corporate events at Birch, Amhara, Patna, with catering from our own kitchen.",
+    description: "Banquet hall for weddings, receptions, engagements, birthdays and corporate events at Birch, Amhara, Bihta, Patna, with catering from our own kitchen.",
     containedInPlace: { "@id": abs("/#restaurant") },
   };
 }
@@ -107,13 +107,13 @@ export function restaurantLd(s: SiteSettings, images: string[] = []) {
     "@type": "Restaurant",
     "@id": abs("/#restaurant"),
     name: SITE_NAME,
-    description: "Restaurant, banquet and rooms at Amhara, Patna. Kebabs, Indian mains, biryani, Chinese, pizza, coffee and desserts. Dine in, takeaway and delivery.",
+    description: "Restaurant, banquet and rooms at Amhara, Bihta, Patna. Kebabs, Indian mains, biryani, Chinese, pizza, coffee and desserts. Dine in, takeaway and delivery.",
     logo: abs("/icon/512"),
     servesCuisine: ["Indian", "Mughlai", "Chinese", "Italian"],
     priceRange: "₹₹",
     hasMenu: abs("/menu"),
     paymentAccepted: "Cash, UPI",
-    areaServed: { "@type": "City", name: "Patna" },
+    areaServed: [{ "@type": "City", name: "Patna" }, { "@type": "Place", name: "Bihta" }],
     containsPlace: [{ "@id": abs("/rooms#hotel") }, { "@id": abs("/banquet#venue") }],
     openingHoursSpecification: {
       "@type": "OpeningHoursSpecification",

@@ -7,7 +7,7 @@ import { getGallery } from "@/lib/data/site";
 
 export const metadata = pageMeta({
   title: "Gallery: inside Birch, Patna",
-  description: "Photos of Birch Restaurant, banquet hall and rooms at Amhara, Patna.",
+  description: "Photos of Birch Restaurant, banquet hall and rooms at Amhara, Bihta, Patna.",
   path: "/gallery",
 });
 

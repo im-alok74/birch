@@ -6,9 +6,9 @@ import { HomeExpressive } from "./home-expressive";
 import { HomeMinimal } from "./home-minimal";
 
 export const metadata = pageMeta({
-  title: "Birch Restaurant, Patna | Food, Banquet, Rooms & Table Ordering",
+  title: "Birch Restaurant, Bihta, Patna | Food, Banquet, Rooms & Table Ordering",
   absoluteTitle: true,
-  description: "Birch Restaurant, Banquet and Rooms at Amhara, Patna. Kebabs, Indian mains, biryani, Chinese, pizza, coffee and desserts. Dine in, takeaway or delivery.",
+  description: "Birch Restaurant, Banquet and Rooms at Amhara, Bihta, Patna. Kebabs, Indian mains, biryani, Chinese, pizza, coffee and desserts. Dine in, takeaway or delivery.",
   path: "/",
 });
 

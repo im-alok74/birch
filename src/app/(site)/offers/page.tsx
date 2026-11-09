@@ -9,7 +9,7 @@ import { formatPrice, telHref } from "@/lib/format";
 
 export const metadata = pageMeta({
   title: "Offers and deals at Birch, Patna",
-  description: "Current offers, deals and seasonal specials at Birch Restaurant, Amhara, Patna, plus catering, banquet and group menus.",
+  description: "Current offers, deals and seasonal specials at Birch Restaurant, Amhara, Bihta, Patna, plus catering, banquet and group menus.",
   path: "/offers",
 });
 

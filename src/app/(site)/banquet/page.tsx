@@ -9,8 +9,8 @@ import { banquetLd, breadcrumbLd, JsonLd, pageMeta } from "@/lib/seo";
 import { BanquetForm } from "./banquet-form";
 
 export const metadata = pageMeta({
-  title: "Banquet hall in Amhara, Patna for weddings and events",
-  description: "A banquet hall for weddings, receptions, engagements, birthdays and corporate events at Birch, Amhara, Patna, with our own kitchen. Send an enquiry and we call you back with a quote.",
+  title: "Banquet hall in Bihta, Patna for weddings and events",
+  description: "A banquet hall for weddings, receptions, engagements, birthdays and corporate events at Birch, Amhara, Bihta, Patna, with our own kitchen. Send an enquiry and we call you back with a quote.",
   path: "/banquet",
 });
 

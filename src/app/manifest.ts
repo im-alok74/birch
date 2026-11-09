@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Birch Restaurant",
     short_name: "Birch",
-    description: "Order from your table, take it away, or get it delivered. Amhara, Patna.",
+    description: "Order from your table, take it away, or get it delivered. Amhara, Bihta, Patna.",
     start_url: "/",
     display: "standalone",
     background_color: "#fbf6ef",

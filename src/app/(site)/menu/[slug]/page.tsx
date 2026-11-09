@@ -16,8 +16,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { min, max } = range(c.items.map((i) => i.price));
   const names = c.items.slice(0, 3).map((i) => i.name).join(", ");
   return pageMeta({
-    title: `${c.name} in Patna`,
-    description: `${c.name} at Birch, Amhara, Patna: ${c.items.length} dishes from ${formatPrice(min)} to ${formatPrice(max)}, including ${names}. Order online for dine in, takeaway or delivery.`,
+    title: `${c.name} in Bihta, Patna`,
+    description: `${c.name} at Birch, Amhara, Bihta, Patna: ${c.items.length} dishes from ${formatPrice(min)} to ${formatPrice(max)}, including ${names}. Order online for dine in, takeaway or delivery.`,
     path: `/menu/${c.slug}`,
   });
 }
@@ -45,7 +45,7 @@ async function Category({ params }: { params: Promise<{ slug: string }> }) {
       <JsonLd data={breadcrumbLd([["Menu", "/menu"], [c.name, `/menu/${c.slug}`]])} />
       <JsonLd data={ld} />
       <PageHeader narrow eyebrow="Birch menu" title={c.name}>
-        {c.items.length} dishes at Birch, Amhara, Patna, from {formatPrice(min)} to {formatPrice(max)}
+        {c.items.length} dishes at Birch, Amhara, Bihta, Patna, from {formatPrice(min)} to {formatPrice(max)}
         {veg ? `. ${veg} vegetarian.` : "."}
       </PageHeader>
       <div className="mx-auto max-w-2xl px-4 py-8">
