@@ -29,7 +29,7 @@ async function List() {
     <ul className="grid gap-4 md:grid-cols-2">
       {offers.map((o) => (
         <li key={o.id} className={card}>
-          <span className="inline-block rounded-full bg-brand/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">Offer</span>
+          <span className="inline-block rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">Offer</span>
           <p className="display mt-3 text-2xl">{o.name}</p>
           {o.config.description && <p className="mt-2 text-sm leading-relaxed text-muted">{o.config.description}</p>}
           {o.min_order > 0 && <p className="mt-3 text-xs font-medium text-muted">On orders above {formatPrice(o.min_order)}</p>}

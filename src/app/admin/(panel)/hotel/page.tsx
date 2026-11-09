@@ -24,7 +24,7 @@ const contact = (phone: string) => (
   <>
     <a className="text-brand underline" href={`tel:${phone}`}>{phone}</a>
     <span className="text-muted"> · </span>
-    <a className="text-brand underline" href={`https://web.whatsapp.com/send?phone=${phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+    <a className="inline-flex min-h-11 items-center text-brand underline" href={`https://web.whatsapp.com/send?phone=${phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
   </>
 );
 

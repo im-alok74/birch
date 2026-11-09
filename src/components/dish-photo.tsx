@@ -16,7 +16,7 @@ export function DishPhoto({ name, image, sizes, priority = false, label = true, 
   return (
     <div aria-hidden className={`absolute inset-0 flex flex-col items-center justify-center gap-1 bg-gradient-to-br ${toneOf(name)} bg-sand ${className}`}>
       <span className={`font-display italic leading-none text-brand/45 ${label ? "text-6xl md:text-7xl" : "text-3xl"}`}>{name.charAt(0).toUpperCase()}</span>
-      {label && <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Photo coming soon</span>}
+      {label && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Photo coming soon</span>}
     </div>
   );
 }

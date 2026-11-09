@@ -56,9 +56,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <li key={c.phone} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{c.name ?? "No name"}</span>
-              <a className="text-brand underline" href={`tel:+91${c.phone}`}>+91 {c.phone}</a>
+              <a className="inline-flex min-h-11 items-center text-brand underline" href={`tel:+91${c.phone}`}>+91 {c.phone}</a>
               <span className="text-muted"> · </span>
-              <a className="text-brand underline" href={`https://web.whatsapp.com/send?phone=91${c.phone}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <a className="inline-flex min-h-11 items-center text-brand underline" href={`https://web.whatsapp.com/send?phone=91${c.phone}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
             </span>
             <span className="text-right tabular-nums">
               <span className="block font-medium">{formatMoney(Number(c.spent))}</span>

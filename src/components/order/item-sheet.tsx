@@ -90,7 +90,7 @@ export function ItemSheet({ item, onClose, onAdded, favourite }: { item: MenuIte
         <div className="relative mb-4 aspect-[16/10] overflow-hidden rounded-2xl bg-border">
           <DishPhoto name={item.name} image={item.image} sizes="(min-width: 576px) 536px, 100vw" priority />
           <span className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-            {item.badges.map((b) => <span key={b} className="rounded-md bg-foreground px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-background shadow-sm">{b}</span>)}
+            {item.badges.map((b) => <span key={b} className="rounded-md bg-foreground px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-background shadow-sm">{b}</span>)}
           </span>
         </div>
         <div className="flex items-start justify-between gap-3">

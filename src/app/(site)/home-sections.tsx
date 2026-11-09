@@ -270,7 +270,7 @@ export async function OffersTeaser() {
         <ul className="mt-8 grid gap-4 md:grid-cols-3">
           {offers.slice(0, 3).map((o) => (
             <li key={o.id} className="rounded-3xl border border-border bg-surface p-6 shadow-card">
-              <span className="rounded-full bg-brand/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">Offer</span>
+              <span className="rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">Offer</span>
               <p className="display mt-3 text-2xl">{o.name}</p>
               {o.config.description && <p className="mt-2 text-sm text-muted">{o.config.description}</p>}
               {o.min_order > 0 && <p className="mt-2 text-xs text-muted">On orders above {formatPrice(o.min_order)}</p>}

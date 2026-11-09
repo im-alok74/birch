@@ -46,7 +46,7 @@ function MenuCard({ item, ordering, index, reveal }: { item: MenuItem; ordering?
         <DishPhoto name={item.name} image={item.image} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" className="transition duration-700 ease-out group-hover:scale-110" />
         <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
           {item.badges.map((b) => (
-            <span key={b} className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-sm ${badgeStyle[b] ?? "bg-foreground text-background"}`}>{b}</span>
+            <span key={b} className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide shadow-sm ${badgeStyle[b] ?? "bg-foreground text-background"}`}>{b}</span>
           ))}
         </span>
         <span className="absolute right-2 top-2"><VegMark veg={item.is_veg} /></span>

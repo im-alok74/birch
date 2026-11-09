@@ -141,7 +141,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="basis-full sm:basis-0 sm:flex-1"><Pipeline p={a.pipeline} /></div>
         <div className="flex flex-col gap-2 text-sm">
           {a.requests > 0 && <span className="rounded-full bg-info/10 px-3 py-1 font-semibold text-info">{a.requests} table {a.requests === 1 ? "request" : "requests"} waiting</span>}
-          <Link href="/kitchen" className="font-semibold text-brand">Open kitchen →</Link>
+          <Link href="/kitchen" className="inline-flex min-h-11 items-center font-semibold text-brand">Open kitchen →</Link>
         </div>
       </section>
 
@@ -172,7 +172,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="Recent orders" hint={<Link href="/admin/orders" className="text-sm font-semibold text-brand">See all</Link>} flush className="lg:col-span-2">
+        <Panel title="Recent orders" hint={<Link href="/admin/orders" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand">See all</Link>} flush className="lg:col-span-2">
           <OrderRows orders={recent} />
         </Panel>
         <Panel title="Your menu" hint={`${items} dishes · ${tables} tables`}>

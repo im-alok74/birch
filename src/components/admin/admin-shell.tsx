@@ -68,7 +68,7 @@ export function AdminShell({ email, role, groups, signOut, children }: { email: 
       <div className="min-w-0 flex-1">
         <header className="bg-espresso text-[#fbf6ef] lg:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <Link href="/admin" aria-label="Admin home" className="text-3xl leading-none"><Wordmark className="!text-gold" /></Link>
+            <Link href="/admin" aria-label="Admin home" className="inline-flex min-h-11 items-center text-3xl leading-none"><Wordmark className="!text-gold" /></Link>
             <div className="flex items-center gap-3">
               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gold">{roleLabel[role] ?? role}</span>
               <form action={signOut}>
