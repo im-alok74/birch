@@ -7,6 +7,6 @@ import { abs } from "@/lib/seo";
 const PAGES = ["/", "/menu", "/rooms", "/banquet", "/offers", "/gallery", "/about", "/contact", "/privacy", "/terms", "/refund"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const categories = await getMenu().catch(() => []);
+  const categories = await getMenu(); // no catch: a failed read must error, not serve a sitemap missing the category pages
   return [...PAGES, ...categories.filter((c) => c.items.length).map((c) => `/menu/${c.slug}`)].map((p) => ({ url: abs(p) }));
 }
