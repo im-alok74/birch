@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { getMenu } from "@/lib/data/menu";
 import { JsonLd, abs, breadcrumbLd, pageMeta } from "@/lib/seo";
@@ -40,6 +41,14 @@ async function Menu() {
   return (
     <>
       <PublicMenu categories={categories} summary="Prices in rupees, taxes as applicable" />
+      <nav aria-label="Menu categories" className="mx-auto max-w-5xl px-4 pb-10">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Browse by category</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {categories.filter((c) => c.items.length).map((c) => (
+            <li key={c.id}><Link href={`/menu/${c.slug}`} className="inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 text-sm font-medium">{c.name}</Link></li>
+          ))}
+        </ul>
+      </nav>
       <JsonLd data={ld} />
     </>
   );

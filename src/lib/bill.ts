@@ -8,7 +8,7 @@ export type BillOrder = {
   subtotal: number | string; discount: number | string; tax: number | string; delivery_charge: number | string; total: number | string;
   payment_status: string; items: BillItem[];
 };
-export type BillShop = { name: string; address: string; phone: string; gstin: string; fssai: string };
+export type BillShop = { name: string; address: string; phone: string; gstin: string; fssai: string; reviewUrl?: string };
 
 const n = (v: number | string) => Number(v);
 const money = (v: number | string) => `Rs ${n(v).toFixed(2)}`;
@@ -54,6 +54,7 @@ export function billText(o: BillOrder, shop: BillShop): string {
   L.push("");
   L.push(`Thank you for choosing ${shop.name}. Visit again!`);
   if (shop.phone) L.push(`For any query: ${shop.phone}`);
+  if (shop.reviewUrl) L.push(`Enjoyed your visit? Please rate us on Google: ${shop.reviewUrl}`);
   return L.join("\n");
 }
 

@@ -52,6 +52,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
     phone: s.contact.phone,
     gstin: s.legal.gst_number,
     fssai: s.legal.fssai,
+    reviewUrl: s.contact.maps_url,
   };
   const wa = whatsappBillHref(o.guest_phone, billText(o, shop));
   const { cgst, sgst } = gstSplit(o.tax);

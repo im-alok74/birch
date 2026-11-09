@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Suspense } from "react";
+import { Faq } from "@/components/faq";
 import { PageHeader } from "@/components/page-header";
 import { getSettings } from "@/lib/data/site";
 import { formatPrice, telHref, waHref } from "@/lib/format";
@@ -23,6 +24,7 @@ async function Rooms() {
       </p>
     );
   return (
+    <>
     <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-[1fr_1.1fr] md:py-14">
       <JsonLd data={hotelLd(s, r.price, ROOM_PHOTO)} />
       <div>
@@ -57,6 +59,18 @@ async function Rooms() {
       </div>
       <RoomBooking total={r.count} whatsapp={s.contact.whatsapp} discountPercent={r.first_stay_discount_percent} />
     </div>
+    <div className="mx-auto max-w-3xl px-4 pb-14">
+      <Faq
+        items={[
+          ["How much is a room at Birch?", `A room costs ${formatPrice(r.price)} plus ${r.gst_percent}% GST per night. First-time guests get ${r.first_stay_discount_percent}% off.`],
+          ["How do I book a room?", `Send a booking request on this page with your dates. We call you to confirm. You can also call ${s.contact.phone} or message us on WhatsApp.`],
+          ["Do I pay online?", "No. Nothing is paid online. You pay at the hotel by cash or UPI."],
+          ["How many rooms does Birch have?", `${r.count} rooms, each with a double bed and a writing desk.`],
+          ["Is there a restaurant on the premises?", "Yes. The Birch restaurant and banquet hall are next to the rooms, at Amhara, Patna, near IDBI Bank."],
+        ]}
+      />
+    </div>
+    </>
   );
 }
 

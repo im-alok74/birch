@@ -1,10 +1,12 @@
 import type { MetadataRoute } from "next";
+import { getMenu } from "@/lib/data/menu";
 import { abs } from "@/lib/seo";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  return ["/", "/menu", "/rooms", "/banquet", "/offers", "/gallery", "/about", "/blog", "/contact", "/privacy", "/terms", "/refund"].map((p) => ({
-    url: abs(p),
-    changeFrequency: p === "/menu" || p === "/offers" ? "daily" : "weekly",
-    priority: p === "/" ? 1 : p === "/menu" ? 0.9 : 0.6,
-  }));
+// Google ignores priority and changefreq, and a made-up lastModified is worse than none, so only URLs are listed.
+// ponytail: /blog is left out until it has posts; add it back with the post pages.
+const PAGES = ["/", "/menu", "/rooms", "/banquet", "/offers", "/gallery", "/about", "/contact", "/privacy", "/terms", "/refund"];
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const categories = await getMenu().catch(() => []);
+  return [...PAGES, ...categories.filter((c) => c.items.length).map((c) => `/menu/${c.slug}`)].map((p) => ({ url: abs(p) }));
 }

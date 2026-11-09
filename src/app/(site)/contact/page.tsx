@@ -1,6 +1,7 @@
 import { breadcrumbLd, JsonLd, pageMeta } from "@/lib/seo";
 import { PageHeader } from "@/components/page-header";
 import { Suspense } from "react";
+import { Faq } from "@/components/faq";
 import { OpenBadge } from "@/components/open-badge";
 import { getSettings } from "@/lib/data/site";
 import { telHref, waHref } from "@/lib/format";
@@ -43,6 +44,17 @@ async function Details() {
         <p className="mt-1 text-sm text-[#d9cbbd]">Catering is our other speciality. Call or message us.</p>
       </section>
       <iframe title="Birch on Google Maps" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="mt-6 h-72 w-full rounded-[var(--radius-card)] border border-border" src={`https://www.google.com/maps?q=${encodeURIComponent("Birch Restaurant & Events, Amhara, Patna")}&output=embed`} />
+      <div className="mt-10">
+        <Faq
+          items={[
+            ["Where is Birch Restaurant?", `${s.contact.address}. Use the Directions button above to open it in Google Maps.`],
+            ["What are the opening hours?", `Birch is open every day from ${formatTime(s.hours.open)} to ${formatTime(s.hours.close)}, with no weekly off.`],
+            ["Does Birch offer rooms and a banquet hall?", "Yes. Birch has guest rooms and a banquet hall next to the restaurant. See the Rooms and Banquet pages."],
+            ["How do I order and pay?", "Scan the QR code at your table, or order from the menu page for takeaway or delivery. Payment is made offline at the restaurant, by cash or UPI. Nothing is paid on the website."],
+            ...(s.flags.delivery ? [["Does Birch deliver?", "Yes, we deliver in Patna. Delivery orders are confirmed by phone before they go to the kitchen."] as [string, string]] : []),
+          ]}
+        />
+      </div>
     </>
   );
 }
