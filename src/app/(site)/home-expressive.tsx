@@ -3,19 +3,25 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { StayTeaser } from "./stay-teaser";
-import { Beans, CoffeeHero, SpinBadge, SplitText, Wave } from "@/components/fx/fx";
+import { SplitText, Wave } from "@/components/fx/fx";
 import { CountUp, Magnetic } from "@/components/fx/fx-client";
 import { ArrowIcon, BagIcon, QrIcon, ScooterIcon } from "@/components/icons";
 import { Reveal } from "@/components/motion";
 import { OpenBadge } from "@/components/open-badge";
-import { OrderCta, ViewMenuLink } from "@/components/order-cta";
+import { OrderCta } from "@/components/order-cta";
 import { getMenu } from "@/lib/data/menu";
 import { getGallery, getSettings } from "@/lib/data/site";
+import { BANQUET_PHOTO, HERO_PHOTO, ROOM_PHOTO } from "@/lib/media";
 import { formatPrice } from "@/lib/format";
 import { Announcement, Catering, Faq, OffersTeaser, Picks, Visit, primary, wrap } from "./home-sections";
 
 const ghostLight = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-brand px-7 text-base font-semibold text-brand transition hover:bg-brand/10 active:scale-95";
-const GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E\")";
+
+const doors = [
+  { href: "/menu", label: "Dine", sub: "Order from your table", img: HERO_PHOTO, alt: "The Birch entrance lit up at night", offset: "md:mt-0" },
+  { href: "/rooms", label: "Stay", sub: "15 rooms, from ₹2,500", img: ROOM_PHOTO, alt: "A Birch guest room", offset: "mt-8 md:mt-14" },
+  { href: "/banquet", label: "Celebrate", sub: "Banquet hall", img: BANQUET_PHOTO, alt: "The Birch banquet hall", offset: "md:mt-6" },
+];
 
 async function HeroX() {
   const s = await getSettings();
@@ -23,57 +29,42 @@ async function HeroX() {
     <>
       <Announcement open={s.hours.open} close={s.hours.close} />
       <section className="relative isolate overflow-hidden bg-background text-foreground">
-        {/* No video: a light cream wash with a soft green glow and a faint leaf, so the hero loads instantly on any phone. */}
-        <div aria-hidden className="absolute inset-0 -z-10" style={{ background: "radial-gradient(60% 55% at 88% 18%, rgb(47 107 79 / 0.14), transparent 70%), radial-gradient(45% 45% at 6% 92%, rgb(201 162 91 / 0.22), transparent 70%), linear-gradient(180deg, #fcf8ee 0%, #f8f1de 100%)" }} />
-        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute -right-20 top-6 -z-10 h-[34rem] w-[34rem] rotate-12 text-brand/[0.07]" fill="currentColor"><path d="M21 3C11 3 4 8.5 4 16c0 1.4.3 2.7.8 3.8C6.6 15.7 10 12.4 15 10.5c-3.3 2.3-6 5.5-7.6 9.7 1.2.5 2.4.8 3.6.8 6 0 10-6 10-18z" /></svg>
-        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-screen" style={{ backgroundImage: GRAIN }} />
-        <div className={`${wrap} relative grid min-h-[calc(100svh-6rem)] items-center gap-10 py-14 md:grid-cols-[1.2fr_1fr] lg:grid-cols-[1.35fr_1fr]`}>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Amhara · Patna · Rooms, Restaurant &amp; Banquet</p>
-            <h1 className="display mt-4 text-[clamp(4.2rem,15vw,9rem)] leading-[0.98] tracking-tight sm:leading-[0.85]">
-              <span className="block"><SplitText text="Dine." /></span>
-              <span className="stroke-text stroke-brand block italic"><SplitText text="Feast." delay={260} /></span>
-              <span className="block text-brand"><SplitText text="Stay." delay={520} /></span>
+        <div aria-hidden className="absolute inset-0 -z-10" style={{ background: "radial-gradient(60% 50% at 90% 10%, rgb(47 107 79 / 0.14), transparent 70%), radial-gradient(45% 45% at 4% 96%, rgb(201 162 91 / 0.22), transparent 70%), linear-gradient(180deg, #fcf8ee 0%, #f8f1de 100%)" }} />
+        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute -left-24 bottom-0 -z-10 h-[30rem] w-[30rem] -rotate-12 text-brand/[0.06]" fill="currentColor"><path d="M21 3C11 3 4 8.5 4 16c0 1.4.3 2.7.8 3.8C6.6 15.7 10 12.4 15 10.5c-3.3 2.3-6 5.5-7.6 9.7 1.2.5 2.4.8 3.6.8 6 0 10-6 10-18z" /></svg>
+        <div className={`${wrap} pb-14 pt-12 md:pb-20 md:pt-16`}>
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Birch · Amhara, Patna</p>
+            <h1 className="display mt-4 text-[clamp(3.2rem,9.5vw,7rem)] leading-[0.98] tracking-tight">
+              <span className="block"><SplitText text="One roof," /></span>
+              <span className="block text-brand italic"><SplitText text="every occasion." delay={260} /></span>
             </h1>
-            <p className="mt-6 max-w-md text-base leading-relaxed text-muted md:text-lg">
-              Tandoor kebabs, rich Indian mains and Chinese, with a banquet hall and rooms under one roof. Scan, order, and watch it arrive.
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted md:text-lg">
+              Kebabs, biryani and Indian mains from our own kitchen. A banquet hall for the big day. Rooms for the family that travels in.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Magnetic><OrderCta hours={s.hours} className={primary} /></Magnetic>
-              <Magnetic><ViewMenuLink hours={s.hours} className={ghostLight} /></Magnetic>
+              <Magnetic><Link href="/rooms" className={ghostLight}>Book a room</Link></Magnetic>
+              <OpenBadge hours={s.hours} />
             </div>
-            <div className="mt-7"><OpenBadge hours={s.hours} /></div>
           </div>
-          <div className="relative mx-auto w-full max-w-[24rem]">
-            <CoffeeHero className="aspect-[4/5] w-full rounded-t-[999px] rounded-b-[2.5rem] border-4 border-gold/50 bg-sand shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]" />
-            <SpinBadge id="badge-hero" text={s.flags.delivery ? "OPEN DAILY • DINE IN • TAKEAWAY • DELIVERY • " : "OPEN DAILY • DINE IN • TAKEAWAY • OPEN DAILY • "} className="absolute -bottom-6 -left-4 h-28 w-28 rounded-full bg-espresso text-gold shadow-xl md:-left-8 md:h-32 md:w-32">
-              <Link href="/menu" aria-label="See the menu" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-foreground transition hover:scale-110 md:h-14 md:w-14"><ArrowIcon width={22} height={22} /></Link>
-            </SpinBadge>
-          </div>
+          <ul className="mt-10 grid grid-cols-3 gap-3 md:mt-14 md:gap-6">
+            {doors.map((d) => (
+              <li key={d.label} className={d.offset}>
+                <Link href={d.href} className="group relative block aspect-[3/5] overflow-hidden rounded-t-[999px] rounded-b-[1.5rem] border-2 border-gold/60 bg-sand shadow-card md:aspect-[4/5] md:border-4">
+                  <Image src={d.img} alt={d.alt} fill priority sizes="(min-width: 1024px) 380px, 33vw" className="object-cover transition duration-700 group-hover:scale-105" />
+                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/5 to-transparent" />
+                  <span className="absolute inset-x-0 bottom-0 p-3 text-white md:p-6">
+                    <span className="display block text-[1.05rem] leading-none sm:text-2xl md:text-5xl">{d.label}</span>
+                    <span className="mt-1 hidden text-sm opacity-90 md:block">{d.sub}</span>
+                    <span className="mt-2 hidden items-center gap-1 text-sm font-semibold text-gold md:inline-flex">Open <ArrowIcon width={16} height={16} className="transition group-hover:translate-x-1" /></span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
     </>
-  );
-}
-
-function TickerX() {
-  const words = ["Kebabs", "Biryani", "Indian mains", "Chinese", "Pizza", "Burgers", "Shakes", "Desserts", "Banquet", "Rooms"];
-  const run = (cls: string) => (
-    <div className="overflow-hidden whitespace-nowrap">
-      <div className={`marquee flex w-max gap-10 font-display text-6xl md:text-8xl ${cls}`}>
-        {[...words, ...words, ...words, ...words].map((w, i) => (
-          <span key={i} className="flex items-center gap-10">{w} <span className="text-3xl">✦</span></span>
-        ))}
-      </div>
-    </div>
-  );
-  return (
-    <div aria-hidden className="-mt-px overflow-hidden bg-espresso pb-12 pt-4">
-      <div className="-rotate-2 scale-105 space-y-2">
-        <div className="bg-brand py-2 text-brand-foreground">{run("")}</div>
-        <div className="bg-gold py-2 text-espresso">{run("marquee-rev italic")}</div>
-      </div>
-    </div>
   );
 }
 
@@ -249,7 +240,8 @@ async function ClosingX() {
   return (
     <section className="relative mt-24 overflow-hidden bg-espresso text-[#fbf6ef]">
       <Wave className="-mb-px text-background" />
-      <Beans fall />
+      <Image src={HERO_PHOTO} alt="" fill sizes="100vw" className="-z-0 object-cover opacity-25" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-espresso via-espresso/70 to-espresso" />
       <div className={`${wrap} relative flex min-h-[70svh] flex-col items-start justify-center gap-8 py-20`}>
         <h2 className="display text-[clamp(3.6rem,15vw,10rem)] leading-[0.88]">
           <span className="block"><SplitText text="See you" /></span>
@@ -268,7 +260,6 @@ export function HomeExpressive() {
       <Suspense fallback={<div className="min-h-[80svh] bg-espresso" />}>
         <HeroX />
       </Suspense>
-      <TickerX />
       <Suspense>
         <CategoriesX />
         <Picks />
