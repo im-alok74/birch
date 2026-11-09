@@ -11,7 +11,7 @@ import { OpenBadge } from "@/components/open-badge";
 import { OrderCta } from "@/components/order-cta";
 import { getMenu } from "@/lib/data/menu";
 import { getGallery, getSettings } from "@/lib/data/site";
-import { BANQUET_PHOTO, HERO_PHOTO, ROOM_PHOTO } from "@/lib/media";
+import { BANQUET_PHOTO, FEAST_PHOTO, HERO_PHOTO, ROOM_PHOTO } from "@/lib/media";
 import { formatPrice } from "@/lib/format";
 import { Announcement, Catering, Faq, OffersTeaser, Picks, Visit, primary, wrap } from "./home-sections";
 
@@ -32,6 +32,7 @@ async function HeroX() {
         <div aria-hidden className="absolute inset-0 -z-10" style={{ background: "radial-gradient(60% 50% at 90% 10%, rgb(47 107 79 / 0.14), transparent 70%), radial-gradient(45% 45% at 4% 96%, rgb(201 162 91 / 0.22), transparent 70%), linear-gradient(180deg, #fcf8ee 0%, #f8f1de 100%)" }} />
         <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute -left-24 bottom-0 -z-10 h-[30rem] w-[30rem] -rotate-12 text-brand/[0.06]" fill="currentColor"><path d="M21 3C11 3 4 8.5 4 16c0 1.4.3 2.7.8 3.8C6.6 15.7 10 12.4 15 10.5c-3.3 2.3-6 5.5-7.6 9.7 1.2.5 2.4.8 3.6.8 6 0 10-6 10-18z" /></svg>
         <div className={`${wrap} pb-14 pt-12 md:pb-20 md:pt-16`}>
+          <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-6">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Birch · Amhara, Patna</p>
             <h1 className="display mt-4 text-[clamp(3.2rem,9.5vw,7rem)] leading-[0.98] tracking-tight">
@@ -46,8 +47,24 @@ async function HeroX() {
               <Magnetic><Link href="/rooms" className={ghostLight}>Book a room</Link></Magnetic>
               <OpenBadge hours={s.hours} />
             </div>
+            <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+              <div><dt className="text-muted">Rooms</dt><dd className="display text-2xl">15 · from ₹2,500</dd></div>
+              <div><dt className="text-muted">Kitchen</dt><dd className="display text-2xl">Our own</dd></div>
+              <div><dt className="text-muted">Banquet</dt><dd className="display text-2xl">Your own hall</dd></div>
+            </dl>
           </div>
-          <ul className="mt-10 grid grid-cols-3 gap-3 md:mt-14 md:gap-6">
+          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+            <div aria-hidden className="absolute -right-6 -top-6 h-40 w-40 rounded-full border-2 border-dashed border-gold/70 [animation:spin_40s_linear_infinite]" />
+            <div className="relative aspect-[4/5] overflow-hidden rounded-t-[999px] rounded-b-[2rem] border-4 border-gold/70 bg-sand shadow-card">
+              <Image src={FEAST_PHOTO} alt="Biryani, kebabs, naan and curries on a Birch table" fill priority sizes="(min-width: 1024px) 40vw, 90vw" className="object-cover" />
+            </div>
+            <div className="absolute -bottom-5 -left-4 w-32 overflow-hidden rounded-[1.4rem] border-4 border-background shadow-card md:-left-10 md:w-44">
+              <Image src={ROOM_PHOTO} alt="A Birch guest room" width={352} height={470} sizes="176px" className="aspect-[3/4] h-auto w-full object-cover" />
+            </div>
+            <p className="absolute -right-2 bottom-10 rounded-full bg-espresso px-4 py-2 text-sm font-semibold text-[#fbf6ef] shadow-card md:-right-6 [animation:bob_5s_ease-in-out_infinite]">Biryani · Kebabs · Banquets</p>
+          </div>
+          </div>
+          <ul className="mt-14 grid grid-cols-3 gap-3 md:mt-14 md:gap-6">
             {doors.map((d) => (
               <li key={d.label} className={d.offset}>
                 <Link href={d.href} className="group relative block aspect-[3/5] overflow-hidden rounded-t-[999px] rounded-b-[1.5rem] border-2 border-gold/60 bg-sand shadow-card md:aspect-[4/5] md:border-4">

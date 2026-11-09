@@ -1,7 +1,9 @@
+import { Pager } from "@/components/pager";
 import { card } from "@/components/admin/ui";
 import { requireStaff } from "@/lib/admin/auth";
 import { getSettings } from "@/lib/data/site";
 import { formatMoney } from "@/lib/format";
+import { pageCount, pageOf } from "@/lib/paginate";
 import { createClient } from "@/lib/supabase/server";
 import { StatusButtons } from "./status-buttons";
 
@@ -15,6 +17,7 @@ type Booking = {
 };
 type Enquiry = { id: string; guest_name: string; guest_phone: string; event_type: string; event_date: string | null; guests: number | null; note: string | null; status: "new" | "contacted" | "booked" | "closed"; created_at: string };
 
+const SIZE = 10;
 const BOOKING_COLS = "id,guest_name,guest_phone,check_in,check_out,rooms,guests,note,nights,total,discount,first_stay,status,created_at";
 const day = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
 const stamp = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -28,16 +31,20 @@ const contact = (phone: string) => (
   </>
 );
 
-export default async function HotelPage() {
+export default async function HotelPage({ searchParams }: { searchParams: Promise<{ bp?: string; ep?: string }> }) {
   await requireStaff();
+  const sp = await searchParams;
+  const bp = pageOf(sp.bp, SIZE);
+  const ep = pageOf(sp.ep, SIZE);
   const db = await createClient();
-  const [open, past, enquiries, s] = await Promise.all([
+  const [open, past, enquiries, closed, s] = await Promise.all([
     db.from("room_bookings").select(BOOKING_COLS).in("status", ["requested", "confirmed"]).order("check_in").limit(100),
-    db.from("room_bookings").select(BOOKING_COLS).in("status", ["completed", "cancelled"]).order("created_at", { ascending: false }).limit(15),
+    db.from("room_bookings").select(BOOKING_COLS, { count: "exact" }).in("status", ["completed", "cancelled"]).order("created_at", { ascending: false }).range(bp.from, bp.to),
     db.from("banquet_enquiries").select("id,guest_name,guest_phone,event_type,event_date,guests,note,status,created_at").in("status", ["new", "contacted", "booked"]).order("created_at", { ascending: false }).limit(50),
+    db.from("banquet_enquiries").select("id,guest_name,guest_phone,event_type,event_date,guests,note,status,created_at", { count: "exact" }).eq("status", "closed").order("created_at", { ascending: false }).range(ep.from, ep.to),
     getSettings(),
   ]);
-  if (open.error || past.error || enquiries.error) throw new Error("Could not load the hotel bookings.");
+  if (open.error || past.error || enquiries.error || closed.error) throw new Error("Could not load the hotel bookings.");
   const bookings = open.data as unknown as Booking[];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const total = s.rooms?.count ?? 15;
@@ -118,10 +125,31 @@ export default async function HotelPage() {
 
       {past.data.length > 0 && (
         <>
-          <h2 className="mt-8 font-display text-2xl">Recently closed bookings</h2>
+          <h2 className="mt-8 font-display text-2xl">Closed bookings <span className="text-base font-normal text-muted">· {past.count ?? past.data.length} in all</span></h2>
           <ul className="mt-2 space-y-3 opacity-80">{(past.data as unknown as Booking[]).map((b) => bookingCard(b, false))}</ul>
+          <Pager page={bp.page} pages={pageCount(past.count ?? 0, SIZE)} path="/admin/hotel" pageKey="bp" params={{ ep: ep.page > 1 ? String(ep.page) : undefined }} />
         </>
       )}
+
+      {closed.data.length > 0 && (
+        <>
+          <h2 className="mt-8 font-display text-2xl">Closed enquiries <span className="text-base font-normal text-muted">· {closed.count ?? closed.data.length} in all</span></h2>
+          <ul className="mt-2 space-y-3 opacity-80">
+            {(closed.data as unknown as Enquiry[]).map((e) => (
+              <li key={e.id} className={`${card} !p-4`}>
+                <p className="text-lg font-semibold">{e.guest_name} <span className="text-sm font-normal text-muted">· {e.event_type}</span></p>
+                <p className="text-sm">{contact(e.guest_phone)}</p>
+                <p className="mt-1 text-sm text-muted">{e.event_date ? d(e.event_date) : "Date not fixed"}{e.guests ? ` · about ${e.guests} guests` : ""} · sent {stamp.format(new Date(e.created_at))}</p>
+              </li>
+            ))}
+          </ul>
+          <Pager page={ep.page} pages={pageCount(closed.count ?? 0, SIZE)} path="/admin/hotel" pageKey="ep" params={{ bp: bp.page > 1 ? String(bp.page) : undefined }} />
+        </>
+      )}
+
+      <p className="mt-8 text-sm text-muted">
+        Everything, including old bookings: <a className="font-semibold text-brand underline" href="/admin/hotel/export?kind=bookings">download room bookings (CSV)</a> · <a className="font-semibold text-brand underline" href="/admin/hotel/export?kind=enquiries">download banquet enquiries (CSV)</a>
+      </p>
     </>
   );
 }

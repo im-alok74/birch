@@ -1,16 +1,12 @@
 import { assertStaff } from "@/lib/admin/auth";
+import { csvCell, fetchAll } from "@/lib/admin/fetch-all";
 import { istDayStart } from "@/lib/admin/range";
 import { createClient } from "@/lib/supabase/server";
 
-const RANGES: Record<string, [number, number | null]> = { today: [0, null], yesterday: [1, 0], week: [6, null], month: [29, null] };
+const RANGES: Record<string, [number, number | null]> = { today: [0, null], yesterday: [1, 0], week: [6, null], month: [29, null], quarter: [89, null], all: [3649, null] };
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
-/** A spreadsheet cell. Anything that could be read as a formula is defused, because names and notes come from customers. */
-const cell = (v: unknown) => {
-  let s = String(v ?? "");
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-};
+const cell = csvCell;
 
 type Row = {
   order_no: number; placed_at: string; order_type: string; status: string; payment_status: string; payment_method: string; total: number | string;
@@ -39,7 +35,7 @@ export async function GET(request: Request) {
     .select("order_no,placed_at,order_type,status,payment_status,payment_method,total,guest_name,guest_phone,table_hint,delivery_address,benches(label),items:order_items(name,qty,variant_name)")
     .gte("placed_at", istDayStart(from))
     .order("placed_at", { ascending: false })
-    .limit(5000);
+    .order("order_no", { ascending: false });
   if (to !== null) q = q.lt("placed_at", istDayStart(to));
   if (type === "dine_in" || type === "takeaway" || type === "delivery") q = q.eq("order_type", type);
   if (status === "open") q = q.in("status", ["received", "preparing", "ready"]);
@@ -49,11 +45,15 @@ export async function GET(request: Request) {
     if (/^[\d\s+#-]+$/.test(search) && digits) q = q.or(digits.length <= 6 ? `order_no.eq.${digits},guest_phone.ilike.%${digits}%` : `guest_phone.ilike.%${digits}%`);
     else q = q.or(`guest_name.ilike.%${search}%,table_hint.ilike.%${search}%`);
   }
-  const { data, error } = await q;
-  if (error) return new Response("Could not load the orders", { status: 500 });
+  let data: Row[];
+  try {
+    data = await fetchAll<Row>((a, b) => q.range(a, b));
+  } catch {
+    return new Response("Could not load the orders", { status: 500 });
+  }
 
   const header = ["Order", "Date (IST)", "Type", "Table", "Customer", "Phone", "Status", "Payment", "Items", "Delivery address", "Total (INR)"];
-  const lines = ((data ?? []) as unknown as Row[]).map((o) =>
+  const lines = data.map((o) =>
     [
       o.order_no,
       when.format(new Date(o.placed_at)),

@@ -3,11 +3,11 @@ import Link from "next/link";
 const link = "inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-5 text-sm font-semibold transition active:scale-95";
 
 /** Newer / Older links for a paginated list. Keeps the other filters in the address by passing them as `params`. */
-export function Pager({ page, pages, path, params = {} }: { page: number; pages: number; path: string; params?: Record<string, string | undefined> }) {
+export function Pager({ page, pages, path, params = {}, pageKey = "page" }: { page: number; pages: number; path: string; params?: Record<string, string | undefined>; pageKey?: string }) {
   if (pages <= 1) return null;
   const href = (p: number) => {
     const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1])));
-    if (p > 1) q.set("page", String(p));
+    if (p > 1) q.set(pageKey, String(p));
     const s = q.toString();
     return s ? `${path}?${s}` : path;
   };

@@ -12,7 +12,7 @@ export const metadata = { title: "Orders" };
 
 const SIZE = 25;
 // label, days back for the start, days back for the end (null = now)
-const RANGES = { today: ["Today", 0, null], yesterday: ["Yesterday", 1, 0], week: ["Last 7 days", 6, null], month: ["Last 30 days", 29, null] } as const;
+const RANGES = { today: ["Today", 0, null], yesterday: ["Yesterday", 1, 0], week: ["Last 7 days", 6, null], month: ["Last 30 days", 29, null], quarter: ["Last 90 days", 89, null], all: ["All time", 3649, null] } as const;
 const STATUSES = { all: "All", open: "Open", served: "Served", cancelled: "Cancelled" } as const;
 const TYPES = { all: "All types", dine_in: "Dine in", takeaway: "Takeaway", delivery: "Delivery" } as const;
 type Range = keyof typeof RANGES;
