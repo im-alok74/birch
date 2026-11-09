@@ -31,11 +31,22 @@ async function Banquet() {
             <li>• Catering from our own kitchen, menus planned with you</li>
             <li>• Rooms on the same premises for family and guests</li>
           </ul>
-          <p className="mt-4 text-sm">
-            Prefer to talk? <a className="font-medium text-brand underline" href={telHref(contact.phone)}>Call {contact.phone.replace("+91", "+91 ")}</a> or{" "}
-            <a className="font-medium text-brand underline" href={waHref(contact.whatsapp, "Hi Birch, I would like to ask about the banquet hall. ")} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.
-          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["Weddings", "Receptions", "Engagements", "Birthdays", "Anniversaries", "Corporate"].map((t) => <span key={t} className="rounded-full bg-sand px-3 py-1 text-xs font-semibold">{t}</span>)}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a className="inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-5 text-sm font-semibold" href={telHref(contact.phone)}>Call {contact.phone.replace("+91", "+91 ")}</a>
+            <a className="inline-flex min-h-11 items-center rounded-full bg-[#1f7a4d] px-5 text-sm font-semibold text-white" href={waHref(contact.whatsapp, "Hi Birch, I would like to ask about the banquet hall. ")} target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+          </div>
         </div>
+        <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-sm">
+          {["Send your date", "We call with a quote", "Confirm in writing"].map((t, i) => (
+            <li key={t} className="rounded-2xl border border-border bg-surface px-2 py-3">
+              <span className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">{i + 1}</span>
+              {t}
+            </li>
+          ))}
+        </ol>
       </div>
       <BanquetForm whatsapp={contact.whatsapp} />
     </div>

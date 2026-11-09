@@ -86,7 +86,7 @@ export function RoomBooking({ total, whatsapp, discountPercent }: { total: numbe
 
   const q = quote && quote.ok ? quote : null;
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-3xl border border-border bg-surface p-5 shadow-card md:p-6" aria-label="Room booking request">
+    <form onSubmit={submit} className="space-y-4 rounded-3xl border border-border bg-surface p-5 shadow-card md:sticky md:top-24 md:self-start md:p-6" aria-label="Room booking request">
       <h2 className="font-display text-3xl">Request a room</h2>
       <div className="grid grid-cols-2 gap-3">
         <label className={label}>Check-in<input type="date" className={`${input} mt-1`} value={checkIn} min={todayIst()} onChange={(e) => { setCheckIn(e.target.value); if (checkOut && checkOut <= e.target.value) setCheckOut(""); }} required /></label>

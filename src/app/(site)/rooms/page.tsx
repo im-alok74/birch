@@ -40,15 +40,19 @@ async function Rooms() {
             <li>• Amhara, Patna, near IDBI Bank</li>
           </ul>
         </div>
-        <ol className="mt-5 space-y-2 text-sm text-muted">
-          <li><b className="text-foreground">1.</b> Choose your dates and send a request.</li>
-          <li><b className="text-foreground">2.</b> We call you to confirm.</li>
-          <li><b className="text-foreground">3.</b> Pay at the hotel (cash or UPI). Nothing is paid online.</li>
+        <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-sm">
+          {["Pick your dates", "We call to confirm", "Pay at the hotel"].map((t, i) => (
+            <li key={t} className="rounded-2xl border border-border bg-surface px-2 py-3">
+              <span className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">{i + 1}</span>
+              {t}
+            </li>
+          ))}
         </ol>
-        <p className="mt-4 text-sm">
-          Prefer to talk? <a className="font-medium text-brand underline" href={telHref(s.contact.phone)}>Call {s.contact.phone.replace("+91", "+91 ")}</a> or{" "}
-          <a className="font-medium text-brand underline" href={waHref(s.contact.whatsapp, "Hi Birch, I would like to book a room. ")} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.
-        </p>
+        <p className="mt-2 text-center text-xs text-muted">Nothing is paid online. Cash or UPI at the hotel.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a className="inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-5 text-sm font-semibold" href={telHref(s.contact.phone)}>Call {s.contact.phone.replace("+91", "+91 ")}</a>
+          <a className="inline-flex min-h-11 items-center rounded-full bg-[#1f7a4d] px-5 text-sm font-semibold text-white" href={waHref(s.contact.whatsapp, "Hi Birch, I would like to book a room. ")} target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+        </div>
       </div>
       <RoomBooking total={r.count} whatsapp={s.contact.whatsapp} discountPercent={r.first_stay_discount_percent} />
     </div>

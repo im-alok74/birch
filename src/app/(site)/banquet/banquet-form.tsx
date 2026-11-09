@@ -58,7 +58,7 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-3xl border border-border bg-surface p-5 shadow-card md:p-6" aria-label="Banquet enquiry">
+    <form onSubmit={submit} className="space-y-4 rounded-3xl border border-border bg-surface p-5 shadow-card md:sticky md:top-24 md:self-start md:p-6" aria-label="Banquet enquiry">
       <h2 className="font-display text-3xl">Plan your event</h2>
       <label className={label}>What are you celebrating?
         <select className={`${input} mt-1`} value={event} onChange={(e) => setEvent(e.target.value)}>
