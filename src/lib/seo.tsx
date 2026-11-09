@@ -35,32 +35,86 @@ export function websiteLd() {
   return { "@context": "https://schema.org", "@type": "WebSite", name: SITE_NAME, url: abs("/"), inLanguage: "en-IN" };
 }
 
-export function restaurantLd(s: SiteSettings, image?: string) {
+const ADDRESS = {
+  "@type": "PostalAddress",
+  streetAddress: "19, Near IDBI Bank, Amhara",
+  addressLocality: "Patna",
+  addressRegion: "Bihar",
+  postalCode: "801103",
+  addressCountry: "IN",
+};
+
+/** Google asks for 1:1, 4:3 and 16:9 crops of the same photo. Cloudinary makes them from one upload. */
+export function imageSet(url: string): string[] {
+  return [[1200, 1200], [1200, 900], [1200, 675]].map(([w, h]) => url.replace("/upload/", `/upload/c_fill,g_auto,w_${w},h_${h},q_auto,f_jpg/`));
+}
+
+/** Facts shared by the restaurant, hotel and banquet entries, so name, address and phone never differ between them. */
+function placeBase(s: SiteSettings, image?: string) {
   return {
     "@context": "https://schema.org",
+    url: abs("/"),
+    image: image ? imageSet(image) : undefined,
+    telephone: s.contact.phone,
+    email: s.contact.email,
+    address: ADDRESS,
+    geo: { "@type": "GeoCoordinates", latitude: s.delivery.lat, longitude: s.delivery.lng },
+    hasMap: s.contact.maps_url,
+    sameAs: [s.contact.instagram],
+  };
+}
+
+/** Rooms page: a Hotel on the same premises as the restaurant. Only facts shown on the page. */
+export function hotelLd(s: SiteSettings, price: number, image?: string) {
+  return {
+    ...placeBase(s, image),
+    "@type": "Hotel",
+    "@id": abs("/rooms#hotel"),
+    name: `${SITE_NAME} Rooms`,
+    url: abs("/rooms"),
+    description: "Guest rooms with a double bed and writing desk at Birch, Amhara, Patna, next to the restaurant and banquet hall. Pay at the hotel.",
+    numberOfRooms: s.rooms?.count,
+    paymentAccepted: "Cash, UPI",
+    containedInPlace: { "@id": abs("/#restaurant") },
+    makesOffer: {
+      "@type": "Offer",
+      name: "Guest room, per night",
+      price,
+      priceCurrency: "INR",
+      priceSpecification: { "@type": "UnitPriceSpecification", price, priceCurrency: "INR", unitText: "night" },
+      itemOffered: { "@type": "HotelRoom", name: "Birch guest room", bed: { "@type": "BedDetails", typeOfBed: "Double bed", numberOfBeds: 1 } },
+    },
+  };
+}
+
+/** Banquet page: an event venue on the same premises. Capacity and prices are left out until they are published on the page. */
+export function banquetLd(s: SiteSettings, image?: string) {
+  return {
+    ...placeBase(s, image),
+    "@type": "EventVenue",
+    "@id": abs("/banquet#venue"),
+    name: `${SITE_NAME} Banquet Hall`,
+    url: abs("/banquet"),
+    description: "Banquet hall for weddings, receptions, engagements, birthdays and corporate events at Birch, Amhara, Patna, with catering from our own kitchen.",
+    containedInPlace: { "@id": abs("/#restaurant") },
+  };
+}
+
+export function restaurantLd(s: SiteSettings, images: string[] = []) {
+  return {
+    ...placeBase(s, undefined),
+    image: images.flatMap(imageSet),
     "@type": "Restaurant",
     "@id": abs("/#restaurant"),
     name: SITE_NAME,
     description: "Restaurant, banquet and rooms at Amhara, Patna. Kebabs, Indian mains, biryani, Chinese, pizza, coffee and desserts. Dine in, takeaway and delivery.",
-    url: abs("/"),
-    image,
     logo: abs("/icon/512"),
-    telephone: s.contact.phone,
-    email: s.contact.email,
     servesCuisine: ["Indian", "Mughlai", "Chinese", "Italian"],
     priceRange: "₹₹",
     hasMenu: abs("/menu"),
-    sameAs: [s.contact.instagram],
-    hasMap: s.contact.maps_url,
-    geo: { "@type": "GeoCoordinates", latitude: s.delivery.lat, longitude: s.delivery.lng },
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: "19, Near IDBI Bank, Amhara",
-      addressLocality: "Patna",
-      addressRegion: "Bihar",
-      postalCode: "801103",
-      addressCountry: "IN",
-    },
+    paymentAccepted: "Cash, UPI",
+    areaServed: { "@type": "City", name: "Patna" },
+    containsPlace: [{ "@id": abs("/rooms#hotel") }, { "@id": abs("/banquet#venue") }],
     openingHoursSpecification: {
       "@type": "OpeningHoursSpecification",
       dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],

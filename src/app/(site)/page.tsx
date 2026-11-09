@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { getGallery, getSettings, templateOf } from "@/lib/data/site";
+import { getSettings, templateOf } from "@/lib/data/site";
+import { BANQUET_PHOTO, HERO_PHOTO } from "@/lib/media";
 import { JsonLd, pageMeta, restaurantLd, websiteLd } from "@/lib/seo";
 import { HomeExpressive } from "./home-expressive";
 import { HomeMinimal } from "./home-minimal";
@@ -12,10 +13,10 @@ export const metadata = pageMeta({
 });
 
 async function Schema() {
-  const [s, g] = await Promise.all([getSettings(), getGallery()]);
+  const s = await getSettings();
   return (
     <>
-      <JsonLd data={restaurantLd(s, g[0]?.url)} />
+      <JsonLd data={restaurantLd(s, [HERO_PHOTO, BANQUET_PHOTO])} />
       <JsonLd data={websiteLd()} />
     </>
   );

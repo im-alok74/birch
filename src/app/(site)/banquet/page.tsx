@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { getSettings } from "@/lib/data/site";
 import { telHref, waHref } from "@/lib/format";
 import { BANQUET_PHOTO } from "@/lib/media";
-import { pageMeta } from "@/lib/seo";
+import { banquetLd, breadcrumbLd, JsonLd, pageMeta } from "@/lib/seo";
 import { BanquetForm } from "./banquet-form";
 
 export const metadata = pageMeta({

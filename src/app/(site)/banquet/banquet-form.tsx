@@ -24,11 +24,21 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
   const [needGoogle, setNeedGoogle] = useState(false);
   const [sent, setSent] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  const message = () =>
+    `Hi Birch, I would like to book the banquet hall.\nEvent: ${event}${date ? `\nDate: ${date}` : ""}${guests ? `\nGuests: about ${guests}` : ""}\nName: ${name.trim()}\nMobile: ${phone.trim()}${note.trim() ? `\nNote: ${note.trim()}` : ""}`;
+
+  function submit(e: React.FormEvent) {
     e.preventDefault();
+    void send(false);
+  }
+
+  /** Saves the enquiry for the staff panel. With `viaWhatsApp`, the same tap also opens WhatsApp with the details filled in. */
+  async function send(viaWhatsApp: boolean) {
     setError("");
     if (name.trim().length < 2) return setError("Please enter your name.");
     if (phone.replace(/\D/g, "").length < 10) return setError("Please enter your 10-digit mobile number.");
+    // The tab is opened inside the tap so the browser allows it; it is pointed at WhatsApp once the enquiry is saved.
+    const tab = viaWhatsApp ? window.open("about:blank", "_blank") : null;
     setBusy(true);
     const { error: err } = await createClient().rpc("request_banquet", {
       p_name: name,
@@ -39,12 +49,16 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
       p_note: note || null,
     });
     setBusy(false);
-    if (err) return err.message === GOOGLE_REQUIRED ? (setError(GOOGLE_REQUIRED_TEXT), setNeedGoogle(true)) : setError(err.code === "P0001" ? err.message : "Could not send your enquiry. Please call us.");
+    if (err) {
+      tab?.close();
+      return err.message === GOOGLE_REQUIRED ? (setError(GOOGLE_REQUIRED_TEXT), setNeedGoogle(true)) : setError(err.code === "P0001" ? err.message : "Could not send your enquiry. Please call us.");
+    }
+    if (tab) tab.location.href = waHref(whatsapp, message());
     setSent(true);
   }
 
   if (sent) {
-    const text = `Hi Birch, I just sent a banquet enquiry for a ${event.toLowerCase()}${date ? ` on ${date}` : ""}${guests ? ` for about ${guests} guests` : ""}. Name: ${name.trim()}.`;
+    const text = message();
     return (
       <div role="status" className="rounded-3xl border border-veg/40 bg-veg/10 p-6 text-center">
         <p className="font-display text-3xl">Thank you</p>
@@ -75,7 +89,8 @@ export function BanquetForm({ whatsapp }: { whatsapp: string }) {
       {error && <p role="alert" className="text-sm text-nonveg">{error}</p>}
       {needGoogle && <GoogleButton next="/banquet" />}
       <button disabled={busy} className="min-h-12 w-full rounded-full bg-brand text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">{busy ? "Sending…" : "Send enquiry"}</button>
-      <p className="text-center text-xs text-muted">We call you back with the details and a quote. Nothing is paid online.</p>
+      <button type="button" disabled={busy} onClick={() => void send(true)} className="min-h-12 w-full rounded-full bg-[#1f7a4d] text-base font-semibold text-white transition active:scale-95 disabled:opacity-60">Send on WhatsApp too</button>
+      <p className="text-center text-xs text-muted">Either button saves your enquiry for our team. We call you back with the details and a quote. Nothing is paid online.</p>
     </form>
   );
 }

@@ -4,11 +4,11 @@ import { PageHeader } from "@/components/page-header";
 import { getSettings } from "@/lib/data/site";
 import { formatPrice, telHref, waHref } from "@/lib/format";
 import { ROOM_PHOTO } from "@/lib/media";
-import { pageMeta } from "@/lib/seo";
+import { breadcrumbLd, hotelLd, JsonLd, pageMeta } from "@/lib/seo";
 import { RoomBooking } from "./room-booking";
 
 export const metadata = pageMeta({
-  title: "Rooms at Birch, Amhara Patna",
+  title: "Rooms in Amhara, Patna",
   description: "Comfortable rooms at Birch, Amhara, Patna, next to our restaurant and banquet hall. Send a booking request online, we confirm by phone, and first-time guests get a discount.",
   path: "/rooms",
 });
@@ -24,6 +24,7 @@ async function Rooms() {
     );
   return (
     <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-[1fr_1.1fr] md:py-14">
+      <JsonLd data={hotelLd(s, r.price, ROOM_PHOTO)} />
       <div>
         <div className="relative aspect-[4/5] overflow-hidden rounded-[2rem] shadow-card">
           <Image src={ROOM_PHOTO} alt="A Birch guest room with a double bed, writing desk and warm lighting" fill priority sizes="(min-width: 768px) 40vw, 92vw" className="object-cover" />
@@ -62,6 +63,7 @@ async function Rooms() {
 export default function RoomsPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbLd([["Rooms", "/rooms"]])} />
       <PageHeader eyebrow="Stay with us" title="Rooms">Comfortable rooms next to the restaurant. Book in a minute, pay when you arrive.</PageHeader>
       <Suspense fallback={<div className="mx-auto max-w-5xl px-4 py-14"><div className="h-96 animate-pulse rounded-3xl bg-sand" /></div>}>
         <Rooms />
