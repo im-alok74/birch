@@ -11,7 +11,7 @@ async function Gate({ searchParams }: { searchParams: Promise<{ next?: string }>
   const next = safeNext((await searchParams).next);
   if (await getCustomer()) redirect(next);
   const s = await getSettings();
-  return <LoginForm next={next} google={Boolean(s.security?.google_login)} />;
+  return <LoginForm next={next} google={process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "1" || Boolean(s.security?.google_login)} />;
 }
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
