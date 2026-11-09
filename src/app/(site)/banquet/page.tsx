@@ -52,7 +52,10 @@ async function Banquet() {
           ))}
         </ol>
       </div>
-      <BanquetForm whatsapp={contact.whatsapp} />
+      {/* The form reads today's date, so it renders in the browser. Its own Suspense keeps the rest of the page in the server HTML. */}
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-sand" />}>
+        <BanquetForm whatsapp={contact.whatsapp} />
+      </Suspense>
     </div>
     <div className="mx-auto max-w-3xl px-4 pb-14">
       <Faq

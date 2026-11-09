@@ -57,7 +57,10 @@ async function Rooms() {
           <a className="inline-flex min-h-11 items-center rounded-full bg-[#1f7a4d] px-5 text-sm font-semibold text-white" href={waHref(s.contact.whatsapp, "Hi Birch, I would like to book a room. ")} target="_blank" rel="noopener noreferrer">WhatsApp us</a>
         </div>
       </div>
-      <RoomBooking total={r.count} whatsapp={s.contact.whatsapp} discountPercent={r.first_stay_discount_percent} />
+      {/* The form reads today's date, so it renders in the browser. Its own Suspense keeps the rest of the page in the server HTML. */}
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-sand" />}>
+        <RoomBooking total={r.count} whatsapp={s.contact.whatsapp} discountPercent={r.first_stay_discount_percent} />
+      </Suspense>
     </div>
     <div className="mx-auto max-w-3xl px-4 pb-14">
       <Faq
