@@ -12,16 +12,16 @@ export async function SiteHeader() {
   const { hours } = await getSettings();
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-espresso/95 text-[#fbf6ef] backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
           <Link href="/" aria-label="Birch home" className="text-4xl leading-none">
-            <Wordmark />
+            <Wordmark className="!text-[#fbf6ef]" />
           </Link>
           <DesktopNav />
           <div className="flex items-center gap-2 lg:hidden">
-            <ThemeToggle />
-            <OpenBadge hours={hours} compact />
-            <AccountLink className="inline-flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-medium text-brand" />
+            <ThemeToggle className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />
+            <OpenBadge hours={hours} compact className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />
+            <AccountLink className="inline-flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-medium text-gold" />
           </div>
         </div>
       </header>

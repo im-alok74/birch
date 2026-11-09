@@ -25,7 +25,7 @@ export function CartButton({ variant }: { variant: "header" | "tab" }) {
       </button>
     );
   return (
-    <button onClick={cartUi.openDrawer} aria-label={`Your order, ${count} ${count === 1 ? "item" : "items"}`} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-surface transition hover:border-brand active:scale-95">
+    <button onClick={cartUi.openDrawer} aria-label={`Your order, ${count} ${count === 1 ? "item" : "items"}`} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#fbf6ef] transition hover:border-gold active:scale-95">
       <BagIcon />{badge}
     </button>
   );

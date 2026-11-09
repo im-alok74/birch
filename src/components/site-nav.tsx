@@ -31,13 +31,13 @@ export function DesktopNav() {
           key={l.href}
           href={l.href}
           aria-current={active(l.href) ? "page" : undefined}
-          className={`inline-flex min-h-11 items-center text-sm font-medium transition-colors hover:text-brand ${active(l.href) ? "text-brand" : "text-foreground"}`}
+          className={`inline-flex min-h-11 items-center text-sm font-medium transition-colors hover:text-gold ${active(l.href) ? "text-gold" : "text-[#fbf6ef]"}`}
         >
           {l.label}
         </Link>
       ))}
-      <AccountLink className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-border px-4 text-sm font-medium transition-colors hover:border-brand hover:text-brand" />
-      <ThemeToggle />
+      <AccountLink className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-white/30 px-4 text-sm font-medium text-[#fbf6ef] transition-colors hover:border-gold hover:text-gold" />
+      <ThemeToggle className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />
       <CartButton variant="header" />
     </nav>
   );
