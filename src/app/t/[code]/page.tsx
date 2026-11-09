@@ -60,7 +60,6 @@ async function Table({ params }: { params: Promise<{ code: string }> }) {
       tableLabel={bench.label}
       categories={categories}
       gstPercent={settings.tax.gst_percent}
-      whatsapp={settings.contact.whatsapp}
       delivery={settings.delivery}
       hours={settings.hours}
       customer={me ? { id: me.id, name: me.name ?? "", phone: me.phone ? me.phone.replace(/^\+?91/, "") : "" } : null}

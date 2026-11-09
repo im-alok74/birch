@@ -14,7 +14,7 @@ import { CartDrawer } from "./cart-drawer";
 import { ItemSheet } from "./item-sheet";
 
 /** Cart for the public website: the item sheet, the order drawer and the floating bar, available on every page. */
-export function CartHost({ gstPercent, whatsapp, delivery, deliveryEnabled, hours, enforceHours }: { gstPercent: number; whatsapp: string; delivery: DeliveryRules; deliveryEnabled: boolean; hours: Hours; enforceHours: boolean }) {
+export function CartHost({ gstPercent, delivery, deliveryEnabled, hours, enforceHours }: { gstPercent: number; delivery: DeliveryRules; deliveryEnabled: boolean; hours: Hours; enforceHours: boolean }) {
   const { count, subtotal } = useCart();
   const { drawer, item } = useCartUi();
   const saved = useSavedBench();
@@ -37,7 +37,7 @@ export function CartHost({ gstPercent, whatsapp, delivery, deliveryEnabled, hour
     <MotionProvider full>
       <AnimatePresence>{item && <ItemSheet key={item.id} item={item} onClose={cartUi.closeItem} onAdded={cartUi.closeItem} />}</AnimatePresence>
       <AnimatePresence>
-        {drawer && <CartDrawer code={bench?.code ?? null} tableLabel={bench?.label ?? null} onNotAtTable={bench ? leaveTable : undefined} gstPercent={gstPercent} whatsapp={whatsapp} delivery={delivery} deliveryEnabled={deliveryEnabled} prefill={null} closed={closed} onClose={cartUi.closeDrawer} />}
+        {drawer && <CartDrawer code={bench?.code ?? null} tableLabel={bench?.label ?? null} onNotAtTable={bench ? leaveTable : undefined} gstPercent={gstPercent} delivery={delivery} deliveryEnabled={deliveryEnabled} prefill={null} closed={closed} onClose={cartUi.closeDrawer} />}
       </AnimatePresence>
       <AnimatePresence>
         {count > 0 && !drawer && !item && (

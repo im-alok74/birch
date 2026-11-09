@@ -4,8 +4,7 @@ import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { placeOrder } from "@/app/t/[code]/actions";
-import { dineInScanned } from "@/lib/bench";
-import { cart, useCart, type CartLine } from "@/lib/cart";
+import { cart, useCart } from "@/lib/cart";
 import { deliveryFee, type DeliveryRules } from "@/lib/delivery";
 import { quoteDelivery, type Quote } from "@/lib/delivery-actions";
 import { formatPrice } from "@/lib/format";
@@ -16,16 +15,6 @@ import { SheetFrame } from "./item-sheet";
 type Guest = { name: string; phone: string };
 type Kind = "dine_in" | "takeaway" | "delivery";
 type Ok = Extract<Quote, { ok: true }>;
-
-const NL = String.fromCharCode(10);
-
-/** Backup channel if the ordering system is ever down: the same order as a ready-to-send WhatsApp message. */
-function whatsappLink(number: string, lines: CartLine[], total: number, where: string, name: string) {
-  const body = lines.map((l) => `${l.qty} × ${l.name}${l.variantName ? ` (${l.variantName})` : ""}${l.addonNames.length ? ` + ${l.addonNames.join(", ")}` : ""}`).join(NL);
-  const who = name.trim() ? `${NL}Name: ${name.trim()}` : "";
-  const text = `Hi Birch, I'd like to order (${where}):${NL}${body}${NL}Total about ${formatPrice(total)}${who}`;
-  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-}
 
 function TrashIcon() {
   return (
@@ -45,8 +34,8 @@ function loadGuest(): Guest {
 
 const KIND_LABEL: Record<Kind, string> = { dine_in: "Dine in", takeaway: "Takeaway", delivery: "Delivery" };
 
-export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsapp, delivery, deliveryEnabled, prefill, closed = null, onClose }: {
-  code: string | null; tableLabel: string | null; gstPercent: number; whatsapp: string;
+export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, delivery, deliveryEnabled, prefill, closed = null, onClose }: {
+  code: string | null; tableLabel: string | null; gstPercent: number;
   /** Website only: forget the remembered table so the guest can pick takeaway or delivery. */
   onNotAtTable?: () => void;
   delivery: DeliveryRules; deliveryEnabled: boolean; prefill: Guest | null; closed?: string | null; onClose: () => void;
@@ -56,7 +45,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
   // Scanned a table QR: dine in at that table, nothing to choose. From the website: dine in, takeaway or delivery.
   const waiter = useWaiterMode();
   const kinds: Kind[] = waiter ? ["dine_in", "takeaway"] : code ? ["dine_in"] : deliveryEnabled ? ["dine_in", "takeaway", "delivery"] : ["dine_in", "takeaway"];
-  const [kind, setKind] = useState<Kind>(waiter || code || dineInScanned() ? "dine_in" : "takeaway");
+  const [kind, setKind] = useState<Kind>("dine_in");
   const [guest, setGuest] = useState<Guest>(() => (waiter ? { name: "", phone: "" } : (prefill ?? loadGuest())));
   const [tableHint, setTableHint] = useState("");
   const [address, setAddress] = useState("");
@@ -101,7 +90,6 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
   function submit() {
     setError("");
     if (!guest.name.trim() || guest.phone.replace(/\D/g, "").length < 10) return setError("Add your name and a 10-digit phone number so we can reach you.");
-    if (kind === "dine_in" && !code && !tableHint.trim()) return setError("Tell us your table number.");
     if (kind === "delivery") {
       if (address.trim().length < 10) return setError("Add your full delivery address.");
       if (!quote) return setError("Tap Check delivery fee first, so we know the distance.");
@@ -141,7 +129,6 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
     });
   }
 
-  const where = code ? `dine in at ${tableLabel}` : kind === "dine_in" ? `dine in, table ${tableHint || "?"}` : kind === "delivery" ? "delivery" : "takeaway";
 
   return (
     <SheetFrame label="Your order" onClose={onClose}>
@@ -207,21 +194,21 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
               )}
               {!code && kind === "dine_in" && (
                 <label className="mt-3 block text-sm font-medium">
-                  Your table number
+                  Your table number (optional)
                   <input value={tableHint} onChange={(e) => setTableHint(e.target.value)} maxLength={20} inputMode="numeric" placeholder="For example 7" className={field} />
-                  <span className="mt-1 block text-xs font-normal text-muted">Enter the number shown on your table.</span>
+                  <span className="mt-1 block text-xs font-normal text-muted">If you know it, the number shown on your table.</span>
                 </label>
               )}
             </fieldset>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="block text-sm font-medium">
-                Name
-                <input value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} autoComplete="name" maxLength={60} className={field} />
+                Name *
+                <input required value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} autoComplete="name" maxLength={60} className={field} />
               </label>
               <label className="block text-sm font-medium">
-                Phone
-                <input value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} type="tel" inputMode="tel" autoComplete="tel" maxLength={16} className={field} />
+                Phone *
+                <input required value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} type="tel" inputMode="tel" autoComplete="tel" maxLength={16} className={field} />
               </label>
             </div>
 
@@ -264,11 +251,6 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, whatsap
           <button onClick={submit} disabled={pending || Boolean(closed)} className="min-h-12 w-full rounded-full bg-brand text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">
             {pending ? "Placing your order…" : `${waiter ? "Send to kitchen" : "Place order"} · ${count} ${count === 1 ? "item" : "items"} · ${formatPrice(total)}`}
           </button>
-          {!waiter && (
-            <a href={whatsappLink(whatsapp, lines, total, where, guest.name)} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-muted underline">
-              Or order on WhatsApp instead
-            </a>
-          )}
         </div>
       )}
     </SheetFrame>

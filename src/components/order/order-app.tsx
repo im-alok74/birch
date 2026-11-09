@@ -31,7 +31,7 @@ const useLastOrder = () => useSyncExternalStore(() => () => {}, lastOrderSnapsho
 
 type Customer = { id: string; name: string; phone: string };
 
-export function OrderApp({ code, tableLabel, categories, gstPercent, whatsapp, delivery, hours, customer, favouriteIds }: { code: string; tableLabel: string; categories: MenuCategory[]; gstPercent: number; whatsapp: string; delivery: DeliveryRules; hours: Hours; customer: Customer | null; favouriteIds: string[] }) {
+export function OrderApp({ code, tableLabel, categories, gstPercent, delivery, hours, customer, favouriteIds }: { code: string; tableLabel: string; categories: MenuCategory[]; gstPercent: number; delivery: DeliveryRules; hours: Hours; customer: Customer | null; favouriteIds: string[] }) {
   const { count, subtotal } = useCart();
   const [sheet, setSheet] = useState<MenuItem | null>(null);
   const [drawer, setDrawer] = useState(false);
@@ -120,7 +120,7 @@ export function OrderApp({ code, tableLabel, categories, gstPercent, whatsapp, d
       <MenuBrowser categories={shownCategories} ordering={ordering} summary={`Ordering for ${tableLabel}`} />
 
       <AnimatePresence>{sheet && <ItemSheet key={sheet.id} item={sheet} onClose={() => setSheet(null)} onAdded={() => setSheet(null)} favourite={customer ? { on: favs.has(sheet.id), toggle: () => toggleFav(sheet) } : undefined} />}</AnimatePresence>
-      <AnimatePresence>{drawer && <CartDrawer code={code} tableLabel={tableLabel} gstPercent={gstPercent} whatsapp={whatsapp} delivery={delivery} deliveryEnabled={false} prefill={customer ? { name: customer.name, phone: customer.phone } : null} closed={closed} onClose={() => setDrawer(false)} />}</AnimatePresence>
+      <AnimatePresence>{drawer && <CartDrawer code={code} tableLabel={tableLabel} gstPercent={gstPercent} delivery={delivery} deliveryEnabled={false} prefill={customer ? { name: customer.name, phone: customer.phone } : null} closed={closed} onClose={() => setDrawer(false)} />}</AnimatePresence>
 
       <AnimatePresence>
         {count > 0 && !drawer && !sheet && (
