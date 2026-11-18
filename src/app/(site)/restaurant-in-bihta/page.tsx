@@ -6,6 +6,7 @@ import { getMenu } from "@/lib/data/menu";
 import { getSettings } from "@/lib/data/site";
 import { formatPrice, telHref } from "@/lib/format";
 import { formatTime } from "@/lib/hours";
+import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { abs, breadcrumbLd, JsonLd, pageMeta } from "@/lib/seo";
 
 // Landing page for people searching for a restaurant in Bihta. Facts only: no "best" or rating claims until real reviews exist.
@@ -75,7 +76,7 @@ async function Body() {
       </div>
 
       <p className="mt-8 text-sm text-muted">
-        Been to Birch? <a className="font-semibold text-brand underline-offset-4 hover:underline" href={s.contact.maps_url} target="_blank" rel="noopener noreferrer">Rate us on Google</a>. Questions? Call <a className="font-semibold text-brand" href={telHref(s.contact.phone)}>{s.contact.phone.replace("+91", "+91 ")}</a>.
+        Been to Birch? <a className="font-semibold text-brand underline-offset-4 hover:underline" href={GOOGLE_REVIEW_URL} target="_blank" rel="noopener noreferrer">Rate us on Google</a>. Questions? Call <a className="font-semibold text-brand" href={telHref(s.contact.phone)}>{s.contact.phone.replace("+91", "+91 ")}</a>.
       </p>
     </>
   );

@@ -7,6 +7,7 @@ import { Wordmark } from "@/components/wordmark";
 import { formatPrice } from "@/lib/format";
 import { duration, ease, spring } from "@/lib/motion/tokens";
 import { orderTypeLabel, stepsFor, type TrackedOrder } from "@/lib/order";
+import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/browser";
 
 // Poll quickly right after a status change, then ease off: an order sits in each stage for minutes, so most polls would find nothing new.
@@ -239,6 +240,9 @@ export function OrderTracker({ id }: { id: string }) {
           )}
           <button onClick={() => ask("bill")} disabled={asking} className="min-h-12 rounded-full bg-brand text-sm font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-60">Request the bill</button>
         </div>
+      )}
+      {order.status === "served" && !cancelled && (
+        <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-12 items-center justify-center rounded-full border border-gold bg-surface text-sm font-semibold transition active:scale-95">Enjoyed it? Rate us on Google</a>
       )}
       {order.order_type === "dine_in" && !cancelled && order.status !== "served" && (
         <Link href={order.bench_code ? `/t/${order.bench_code}` : "/menu"} className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-brand">Order something else</Link>

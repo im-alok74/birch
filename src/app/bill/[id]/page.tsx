@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/admin/auth";
 import { billText, gstSplit, lineAmount, whatsappBillHref, type BillItem, type BillOrder } from "@/lib/bill";
 import { getSettings } from "@/lib/data/site";
+import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
 import { BillPrintButton } from "./print-button";
 import "./bill.css";
@@ -52,7 +53,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
     phone: s.contact.phone,
     gstin: s.legal.gst_number,
     fssai: s.legal.fssai,
-    reviewUrl: s.contact.maps_url,
+    reviewUrl: GOOGLE_REVIEW_URL,
   };
   const wa = whatsappBillHref(o.guest_phone, billText(o, shop));
   const { cgst, sgst } = gstSplit(o.tax);
