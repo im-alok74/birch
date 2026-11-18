@@ -45,7 +45,7 @@ export async function SiteFooter() {
         <nav aria-label="Explore" className="text-sm">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-gold">Explore</h2>
           <ul>
-            {[["/menu", "Menu"], ["/rooms", "Rooms"], ["/banquet", "Banquet hall"], ["/offers", "Offers"], ["/gallery", "Gallery"], ["/about", "About"], ["/contact", "Contact"]].map(([h, l]) => (
+            {[["/menu", "Menu"], ["/rooms", "Rooms"], ["/banquet", "Banquet hall"], ["/restaurant-in-bihta", "Restaurant in Bihta"], ["/offers", "Offers"], ["/gallery", "Gallery"], ["/about", "About"], ["/contact", "Contact"]].map(([h, l]) => (
               <li key={h}><Link className={link} href={h}>{l}</Link></li>
             ))}
           </ul>
