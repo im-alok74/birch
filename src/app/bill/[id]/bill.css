@@ -42,3 +42,6 @@
 .bill-sums .bill-total { font-size: 5mm; font-weight: 800; border-top: 0.4mm solid #000; margin-top: 1.5mm; padding-top: 1.5mm; }
 .bill-pay { text-align: center; font-weight: 800; letter-spacing: 0.8mm; margin-top: 2mm; }
 .bill-foot { text-align: center; margin-top: 3mm; font-size: 3mm; }
+
+/* 58 mm paper roll: the bill scaled to 75 % (64 mm becomes 48 mm). */
+html[data-paper="58"] .bill { zoom: 0.75; }

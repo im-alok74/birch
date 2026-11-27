@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { setSizeAvailable, setSoldOut } from "./actions";
 import { Wordmark } from "@/components/wordmark";
 import { Kot } from "./kot";
+import { PrinterSettings } from "./printer-settings";
+import { PaperApply } from "@/lib/printer";
 import { formatMoney } from "@/lib/format";
 import { orderTypeLabel, type OrderStatus } from "@/lib/order";
 import { createClient } from "@/lib/supabase/browser";
@@ -386,6 +388,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
 
   return (
     <>
+      <PaperApply />
       <div className="min-h-svh bg-background print:hidden">
         <header className="sticky top-0 z-30 border-b border-white/10 bg-espresso px-4 py-2.5 text-[#fbf6ef]">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -404,6 +407,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
             <div className="flex flex-wrap items-center gap-2">
               <Link href="/waiter" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-[#fbf6ef] px-4 text-sm font-semibold text-[#24523f]">+ New order for a guest</Link>
               <button onClick={() => setSoldPanel(true)} className={headBtn}>Sold out{soldCount ? ` (${soldCount})` : ""}</button>
+              <PrinterSettings className={headBtn} />
               <button onClick={toggleAutoPrint} aria-pressed={autoPrint} className={headBtn}>{autoPrint ? "Auto-print KOT: on" : "Auto-print KOT: off"}</button>
               <button onClick={toggleSound} aria-pressed={soundOn} className={headBtn}>{soundOn ? "Sound on" : "Turn sound on"}</button>
               {actions}

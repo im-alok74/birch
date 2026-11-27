@@ -92,16 +92,31 @@ begin
     returning id into v_oid;
   end;
 
+  -- The bill is already printed and handed over, so a size switched off since (the device menu can be stale) must not block it.
+  perform set_config('birch.pos_sync', 'on', true);
   insert into public.order_items (order_id, item_id, name, variant_name, unit_price, qty, addons)
   select v_oid, nullif(l ->> 'item_id', '')::uuid, l ->> 'name', nullif(l ->> 'variant_name', ''), (l ->> 'unit_price')::numeric,
          (l ->> 'qty')::int, coalesce(l -> 'addons', '[]')
   from jsonb_array_elements(v_lines) l;
 
+  -- The log_status trigger writes the 'served' event itself.
   update public.orders set status = 'served' where id = v_oid;
-  insert into public.order_events (order_id, status) values (v_oid, 'served');
 
   return jsonb_build_object('id', v_oid, 'order_no', ono, 'invoice_no', v_inv, 'duplicate', false, 'renumbered', v_renumbered);
 end $$;
 
 revoke execute on function public.pos_sync_bill(jsonb) from public, anon;
 grant execute on function public.pos_sync_bill(jsonb) to authenticated;
+
+-- Sizes switched off in the kitchen still block guest orders, but not a counter bill that is already printed.
+create or replace function public.refuse_unavailable_variant() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(current_setting('birch.pos_sync', true), '') = 'on' then return new; end if;
+  if new.variant_name is not null and exists (
+    select 1 from public.item_variants v where v.item_id = new.item_id and v.name = new.variant_name and not v.available
+  ) then
+    raise exception '% (%) is currently not available', new.name, new.variant_name;
+  end if;
+  return new;
+end $$;

@@ -6,6 +6,8 @@ import { billNo, lineTotal, priceBill, validCounter, type PosBill, type PosLine,
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
 import { Kot, type KotOrder } from "../kot";
+import { PrinterSettings } from "../printer-settings";
+import { PaperApply } from "@/lib/printer";
 import { syncBills } from "./actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
@@ -218,11 +220,13 @@ export function Pos({ shop }: { shop: Shop }) {
 
   return (
     <>
+      <PaperApply />
       <div className="print:hidden">
         <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2">
           <div className="flex items-center gap-2">
             <Link href="/kitchen" className="text-sm font-medium underline-offset-4 hover:underline">← Kitchen</Link>
             <b>Counter {counter}</b>
+            <PrinterSettings className="rounded-full border border-border px-3 py-1 text-xs font-semibold" />
           </div>
           <div className="flex items-center gap-2 text-xs font-semibold">
             <span className={`rounded-full px-3 py-1 ${online ? "bg-[#1f7a4d]/15 text-[#1f7a4d]" : "bg-[#b3202a]/15 text-[#b3202a]"}`}>{online ? "Online" : "Offline: bills are saved here"}</span>

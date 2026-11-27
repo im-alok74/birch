@@ -67,3 +67,6 @@
 .kot-sums dt, .kot-sums dd { margin: 0; }
 .kot-sums dd { white-space: nowrap; }
 .kot-sums .kot-grand { margin-top: 1.5mm; padding-top: 1.8mm; border-top: 1mm solid #000; font-size: 5mm; font-weight: 900; }
+
+/* 58 mm paper roll: the same ticket scaled to 75 % (64 mm becomes 48 mm, the printable width of a 58 mm printer). */
+html[data-paper="58"] .kot { zoom: 0.75; }
