@@ -39,7 +39,7 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 }
 
 export async function signOutCustomer() {
-  await (await createClient()).auth.signOut();
+  await (await createClient()).auth.signOut({ scope: "local" });
   redirect("/");
 }
 

@@ -23,7 +23,7 @@ export async function signIn(_: LoginState, form: FormData): Promise<LoginState>
   const { data } = await db.auth.getUser();
   const { data: role } = data.user ? await db.from("staff_roles").select("role").eq("user_id", data.user.id).maybeSingle() : { data: null };
   if (!role) {
-    await db.auth.signOut();
+    await db.auth.signOut({ scope: "local" });
     return wrong;
   }
   redirect(await nextPath(form));
@@ -45,6 +45,8 @@ async function nextPath(form: FormData) {
 
 export async function signOut() {
   const db = await createClient();
-  await db.auth.signOut();
+  // "local": only this device signs out. The default ("global") would sign out every other device using the same account,
+  // such as the kitchen screen and the counter, which looks like being logged out by itself.
+  await db.auth.signOut({ scope: "local" });
   redirect("/admin/login");
 }
