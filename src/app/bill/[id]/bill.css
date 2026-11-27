@@ -1,10 +1,10 @@
-/* Customer bill: 80 mm receipt paper, black on white. The bill is 72 mm wide so it fits the roll with a small margin each side.
+/* Customer bill: 80 mm receipt paper, black on white. The bill is 64 mm wide: many 80 mm printers only print about 68 mm, so 72 mm was cut off at the right edge.
    No page size is set on purpose: the receipt printer's own paper setting decides the roll, so a long bill is never cut into pages. */
 @page bill { margin: 0; }
 
 .bill {
   page: bill;
-  width: 72mm;
+  width: 64mm;
   margin: 0 auto 2rem;
   padding: 4mm 0 8mm;
   color: #000;
