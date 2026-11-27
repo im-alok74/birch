@@ -26,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@csstools/postcss-cascade-layers": "^6.0.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.5",
     "@types/qrcode": "^1.5.6",
