@@ -1,5 +1,9 @@
 @import "tailwindcss";
 @import "./fx.css";
+/* Receipt printing. Imported here, not from the components, so the layer flattening in postcss.config.mjs sees these rules
+   in the same file as Tailwind and keeps them above its reset (a separate file would lose to `* { padding: 0; border: 0 }`). */
+@import "./kitchen/kot.css";
+@import "./bill/[id]/bill.css";
 
 /* Design tokens. Everything else uses these. */
 :root {

@@ -30,8 +30,9 @@
 .bill-addr { margin-top: 1.5mm; }
 
 .bill-items { width: 100%; border-collapse: collapse; margin: 2mm 0; }
+.bill-items { font-size: 3.1mm; }
 .bill-items th { text-align: left; font-size: 3mm; padding: 1mm 0; border-bottom: 0.3mm solid #000; }
-.bill-items th:nth-child(n + 2), .bill-items td:nth-child(n + 2) { text-align: right; padding-left: 1.5mm; white-space: nowrap; }
+.bill-items th:nth-child(n + 2), .bill-items td:nth-child(n + 2) { text-align: right; padding-left: 2.6mm; white-space: nowrap; }
 .bill-items td { padding: 1mm 0; vertical-align: top; }
 .bill-addon { display: block; font-size: 2.9mm; padding-left: 2mm; }
 

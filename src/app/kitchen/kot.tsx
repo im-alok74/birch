@@ -1,6 +1,5 @@
 import { gstSplit, lineAmount } from "@/lib/bill";
 import { formatMoney } from "@/lib/format";
-import "./kot.css";
 
 type Line = { id: string; name: string; variant_name: string | null; qty: number; unit_price: number | string; addons: { name: string; price: number | string }[]; note: string | null };
 export type KotOrder = {
