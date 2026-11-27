@@ -8,7 +8,6 @@ import { getSettings } from "@/lib/data/site";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
 import { BillPrintButton } from "./print-button";
-import "./bill.css";
 
 export const metadata = { title: "Bill", robots: { index: false, follow: false } };
 
