@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccountLink } from "./account-link";
 import { CartButton } from "./cart-button";
+import { InstallApp } from "./install-app";
 import { ThemeToggle } from "./theme-toggle";
 
 const links = [
@@ -52,35 +53,8 @@ const more = [
   { href: "/privacy", label: "Privacy policy" },
 ];
 
-type InstallPrompt = Event & { prompt: () => Promise<unknown> };
-const noopSubscribe = () => () => {};
-const isIosBrowser = () =>
-  /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.matchMedia("(display-mode: standalone)").matches && !("standalone" in navigator && navigator.standalone);
-
-/** Android/Chrome fire `beforeinstallprompt`; iOS Safari has no such event, so it gets a how-to line instead. Hidden once installed. */
-function useInstall() {
-  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
-  const ios = useSyncExternalStore(noopSubscribe, isIosBrowser, () => false);
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setPrompt(e as InstallPrompt);
-    };
-    const onDone = () => setPrompt(null);
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onDone);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onDone);
-    };
-  }, []);
-  return { prompt, ios, clear: () => setPrompt(null) };
-}
-
 /** Everything that does not fit in the tab bar, in a small menu above it. Escape, an outside tap or going to another page closes it. */
 function MoreMenu() {
-  const install = useInstall();
-  const [iosHelp, setIosHelp] = useState(false);
   const active = useActive();
   const path = usePathname();
   // Remembers which page it was opened on, so moving to another page closes it.
@@ -123,24 +97,7 @@ function MoreMenu() {
       </button>
       {open && (
         <ul id="more-menu" className="absolute bottom-full right-2 mb-2 w-56 overflow-hidden rounded-2xl border border-border bg-surface py-1 shadow-card">
-          {(install.prompt || install.ios) && (
-            <li className="border-b border-border">
-              <button
-                type="button"
-                onClick={() => {
-                  if (install.prompt) {
-                    void install.prompt.prompt();
-                    install.clear();
-                    setOpenOn(null);
-                  } else setIosHelp((v) => !v);
-                }}
-                className={`${item} w-full justify-between bg-brand/10 font-semibold text-brand`}
-              >
-                Install Birch app <span aria-hidden>↓</span>
-              </button>
-              {iosHelp && <p className="px-4 pb-3 text-xs leading-snug text-muted">Tap the Share button in Safari, then “Add to Home Screen”.</p>}
-            </li>
-          )}
+          <li className="border-b border-border p-3 empty:hidden [&_button]:w-full [&_button]:justify-center [&_p]:!text-muted"><InstallApp onDone={() => setOpenOn(null)} /></li>
           {more.map((l) => (
             <li key={l.href}>
               <Link href={l.href} onClick={() => setOpenOn(null)} aria-current={active(l.href) ? "page" : undefined} className={`${item} ${active(l.href) ? "text-brand" : "text-foreground"}`}>

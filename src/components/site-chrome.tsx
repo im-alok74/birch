@@ -3,6 +3,7 @@ import { getSettings } from "@/lib/data/site";
 import { formatTime } from "@/lib/hours";
 import { telHref } from "@/lib/format";
 import { AccountLink } from "./account-link";
+import { InstallApp } from "./install-app";
 import { OpenBadge } from "./open-badge";
 import { Wordmark } from "./wordmark";
 import { BottomNav, DesktopNav } from "./site-nav";
@@ -41,6 +42,7 @@ export async function SiteFooter() {
           <p className="mt-2 text-sm text-white/60">{legal.tagline}</p>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/70">Restaurant, banquet and rooms at Amhara, Bihta, Patna.</p>
           <OpenBadge hours={hours} className="mt-5" />
+          <InstallApp className="mt-4" />
         </div>
         <nav aria-label="Explore" className="text-sm">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-gold">Explore</h2>
