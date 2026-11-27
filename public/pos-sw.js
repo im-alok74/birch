@@ -1,7 +1,7 @@
-// Keeps the counter billing screen working with no internet. It only touches /kitchen/pos and the site's own script and
+// Keeps the counter billing and kitchen screens working with no internet. It only touches /kitchen/pos, /kitchen and the site's own script and
 // style files; every other request goes straight to the network as normal. Bills themselves are saved by the page.
-const CACHE = "birch-pos-v1";
-const PAGE = "/kitchen/pos";
+const CACHE = "birch-pos-v2";
+const PAGES = ["/kitchen/pos", "/kitchen"];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))])));
@@ -11,7 +11,7 @@ self.addEventListener("message", (e) => {
   if (e.data?.type !== "warm") return;
   e.waitUntil(
     caches.open(CACHE).then(async (c) => {
-      for (const u of [...(e.data.urls || []), e.data.page || PAGE]) {
+      for (const u of [...(e.data.urls || []), ...(PAGES.includes(e.data.page) ? [e.data.page] : [])]) {
         try {
           if (await c.match(u)) continue;
           const r = await fetch(u, { credentials: "same-origin" });
@@ -28,7 +28,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   const isStatic = url.pathname.startsWith("/_next/static/");
-  const isPage = url.pathname === PAGE && req.mode === "navigate";
+  const isPage = PAGES.includes(url.pathname) && req.mode === "navigate";
   if (!isStatic && !isPage) return;
   if (isStatic) {
     // Files with a hash in the name never change: cache first.
@@ -37,6 +37,6 @@ self.addEventListener("fetch", (e) => {
   }
   // The page: fresh from the network when there is one, the saved copy when there is not.
   e.respondWith(
-    fetch(req).then((r) => { if (r.ok && !r.redirected) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(PAGE, copy)); } return r; }).catch(() => caches.match(PAGE).then((hit) => hit || Response.error())),
+    fetch(req).then((r) => { if (r.ok && !r.redirected) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(url.pathname, copy)); } return r; }).catch(() => caches.match(url.pathname).then((hit) => hit || Response.error())),
   );
 });

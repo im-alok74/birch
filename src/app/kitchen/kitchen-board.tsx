@@ -6,6 +6,7 @@ import { Wordmark } from "@/components/wordmark";
 import { Kot } from "./kot";
 import { PrinterSettings } from "./printer-settings";
 import { PaperApply } from "@/lib/printer";
+import * as offlineStore from "@/lib/kitchen-offline";
 import { formatMoney } from "@/lib/format";
 import { orderTypeLabel, type OrderStatus } from "@/lib/order";
 import { createClient } from "@/lib/supabase/browser";
@@ -40,6 +41,9 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
   const [requests, setRequests] = useState<Request[]>([]);
   const [live, setLive] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [snapAt, setSnapAt] = useState<number | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const flushing = useRef(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [soundOn, setSoundOn] = useState(false);
@@ -80,7 +84,26 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     });
   }, []);
 
+  // Button presses made while offline are sent first, oldest first. A press the server refuses (for example the order moved on
+  // already) is dropped; a press that fails for lack of connection stays queued.
+  const flush = useCallback(async () => {
+    if (flushing.current || !navigator.onLine) return;
+    flushing.current = true;
+    try {
+      for (const a of offlineStore.getOutbox()) {
+        const { error: e } = await sb.current.rpc(a.fn, { p_id: a.id, ...a.args });
+        if (e && !e.code) break;
+        offlineStore.dequeue(a.qid);
+        if (a.fn === "confirm_order" && a.printed) await sb.current.rpc("claim_kot_print", { p_id: a.id });
+      }
+    } finally {
+      flushing.current = false;
+      setPendingCount(offlineStore.getOutbox().length);
+    }
+  }, []);
+
   const load = useCallback(async () => {
+    await flush();
     try {
       const since = new Date(Date.now() - 12 * 3600_000).toISOString();
       // Served orders stay on screen while payment is due, and for 20 minutes after, so the bill can be printed.
@@ -98,6 +121,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
       const list = o.data as unknown as KOrder[];
       const reqs = r.data as unknown as Request[];
       setOffline(false);
+      setSnapAt(null);
       setOrders(list);
       setRequests(reqs);
 
@@ -128,9 +152,34 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     } catch {
       setOffline(true);
     }
-  }, [beep]);
+  }, [beep, flush]);
 
   // Realtime pushes changes; polling is the fallback if the socket drops.
+  // Open with the last orders saved on this device, so a reload with no internet still shows the kitchen. Also keeps the screen's
+  // page and scripts in a small cache (the service worker) so it can open offline at all.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const snap = offlineStore.readSnap<KOrder, Request>();
+      if (snap) {
+        setOrders((cur) => cur ?? snap.orders);
+        setRequests((cur) => (cur.length ? cur : snap.requests));
+        setSnapAt(snap.at);
+      }
+      setPendingCount(offlineStore.getOutbox().length);
+    }, 0);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/pos-sw.js").then(() => navigator.serviceWorker.ready).then((reg) => {
+        const urls = performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/_next/static/"));
+        reg.active?.postMessage({ type: "warm", urls: [...new Set(urls)], page: "/kitchen" });
+      }).catch(() => {});
+    }
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (orders) offlineStore.writeSnap(orders, requests);
+  }, [orders, requests]);
+
   useEffect(() => {
     const first = setTimeout(load, 0);
     // One order moving through its stages fires several events in a burst; wait a moment and reload once.
@@ -222,6 +271,15 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     setSoundOn((v) => !v);
   }
 
+  /** What the screen shows right after a press made offline, until the server confirms it. null removes the order. */
+  function applyLocal(o: KOrder, fn: Action, args: Record<string, string | boolean>): KOrder | null {
+    if (fn === "confirm_order") return { ...o, status: "preparing", confirmed_at: new Date().toISOString(), payment_status: args.p_paid ? "paid" : o.payment_status };
+    if (fn === "serve_order") return { ...o, status: "served" };
+    if (fn === "mark_counter_paid") return { ...o, payment_status: "paid" };
+    if (fn === "set_order_status" && args.p_status === "cancelled") return null;
+    return o;
+  }
+
   async function run(id: string, fn: Action, args: Record<string, string | boolean>) {
     // One action per order at a time, so a double tap cannot skip a step.
     if (inflight.current.has(id)) return;
@@ -229,8 +287,24 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     setBusy(new Set(inflight.current));
     setError("");
     try {
-      const { error: e } = await sb.current.rpc(fn, { p_id: id, ...args });
-      if (e) setError(e.code === "P0001" ? e.message : "No connection. Try again.");
+      await flush(); // earlier offline presses go first, so the steps stay in order
+      let e: { code?: string; message: string } | null = null;
+      if (navigator.onLine) ({ error: e } = await sb.current.rpc(fn, { p_id: id, ...args }));
+      // No connection (the browser says so, or the request never got an answer): keep the press on this device and show its result now.
+      if (!navigator.onLine || (e && !e.code)) {
+        const o = (orders ?? []).find((x) => x.id === id);
+        if (!o) return;
+        const printed = fn === "confirm_order" && autoPrintRef.current;
+        if (printed) {
+          claimed.current.add(id);
+          setPrintQueue((q) => [...q, { ...o, confirmed_at: new Date().toISOString() }]);
+        }
+        offlineStore.enqueue({ id, fn, args, printed });
+        setPendingCount(offlineStore.getOutbox().length);
+        setOrders((list) => (list ?? []).flatMap((x) => (x.id !== id ? [x] : applyLocal(x, fn, args) ?? [])));
+        return;
+      }
+      if (e) setError(e.code === "P0001" ? e.message : "Could not save that. Try again.");
       await load();
     } finally {
       inflight.current.delete(id);
@@ -415,7 +489,12 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
           </div>
         </header>
 
-        {offline && <p role="alert" className="bg-nonveg/15 px-4 py-2 text-center text-sm text-nonveg">Connection lost. Showing the last orders. New orders appear when it comes back.</p>}
+        {(offline || pendingCount > 0) && (
+          <p role="alert" className="bg-nonveg/15 px-4 py-2 text-center text-sm text-nonveg">
+            {offline ? `No internet. Showing the orders saved${snapAt ? ` at ${new Date(snapAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : ""}. New orders appear when it comes back.` : "Sending your saved changes…"}
+            {pendingCount > 0 && ` ${pendingCount} change${pendingCount > 1 ? "s" : ""} will be sent when the connection is back.`}
+          </p>
+        )}
         {error && <p role="alert" className="bg-nonveg/15 px-4 py-2 text-center text-nonveg">{error}</p>}
 
         {requests.length > 0 && (
