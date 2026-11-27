@@ -13,7 +13,8 @@ import { syncBills } from "./actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
 type Item = PosMenu["categories"][number]["items"][number];
-type Printing = { bill: PosBill; kot: boolean; copy: boolean; at: number };
+type Printing = { bill: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number };
+type PrintChoice = "both" | "guest" | "kot";
 
 const inr = (v: number) => v.toFixed(2);
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -100,7 +101,6 @@ export function Pos({ shop }: { shop: Shop }) {
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
   const [pay, setPay] = useState<"cash" | "upi">("cash");
-  const [kotOn, setKotOn] = useState(true);
   const [printing, setPrinting] = useState<Printing | null>(null);
   const [msg, setMsg] = useState("");
   const [toast, setToast] = useState("");
@@ -135,7 +135,6 @@ export function Pos({ shop }: { shop: Shop }) {
       const at = store.getMenuAt();
       setMenuAt(at);
       setStale(at > 0 && Date.now() - at > 24 * 3600_000);
-      setKotOn(store.getPref("kot", true));
       setOnline(navigator.onLine);
       refreshLocal();
       setReady(true);
@@ -187,7 +186,7 @@ export function Pos({ shop }: { shop: Shop }) {
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); document.removeEventListener("visibilitychange", wake); clearInterval(t); clearTimeout(first); };
   }, [sync, loadMenu]);
 
-  // One print job per bill: the customer bill, then (if switched on) the kitchen ticket. They are different paper "pages", so the
+  // One print job per sale: the guest bill and/or the kitchen ticket, as chosen. They are different paper "pages", so the
   // printer cuts between them, and the cashier sees one print window instead of two.
   useEffect(() => {
     if (!printing) return;
@@ -243,7 +242,8 @@ export function Pos({ shop }: { shop: Shop }) {
   };
   const bump = (key: string, d: number) => setLines((ls) => ls.flatMap((l) => (l.key !== key ? [l] : l.qty + d < 1 ? [] : [{ ...l, qty: Math.min(99, l.qty + d) }])));
 
-  function makeBill() {
+  /** Saves the sale, then prints what was chosen: the guest bill, the kitchen ticket (KOT), or both. */
+  function makeBill(print: PrintChoice) {
     if (!lines.length || !counter) return;
     const n = store.nextSeq(counter);
     const bill: PosBill = {
@@ -257,7 +257,7 @@ export function Pos({ shop }: { shop: Shop }) {
     setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)} · printing…`);
     setLines([]); setTable(""); setName(""); setSheet(false);
     refreshLocal();
-    setPrinting({ bill, kot: kotOn, copy: false, at: Date.now() });
+    setPrinting({ bill, guest: print !== "kot", kot: print !== "guest", copy: false, at: Date.now() });
     void sync();
   }
 
@@ -329,14 +329,15 @@ export function Pos({ shop }: { shop: Shop }) {
           <button className={seg(pay === "cash")} onClick={() => setPay("cash")} aria-pressed={pay === "cash"}>Cash</button>
           <button className={seg(pay === "upi")} onClick={() => setPay("upi")} aria-pressed={pay === "upi"}>UPI</button>
         </div>
-        <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={kotOn} onChange={(e) => { setKotOn(e.target.checked); store.setPref("kot", e.target.checked); }} className="h-5 w-5" />
-          Also print the kitchen ticket (KOT)
-        </label>
         {msg && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{msg}</p>}
-        <button disabled={!lines.length} onClick={makeBill} className={`${btn} mt-2 min-h-14 w-full bg-brand text-base text-brand-foreground`}>
-          {lines.length ? `Paid ${pay === "cash" ? "cash" : "UPI"} · Print bill · Rs ${inr(totals.total)}` : "Add dishes to make a bill"}
+        <p className="mt-3 text-xs text-muted">Payment is taken now. Choose what to print:</p>
+        <button disabled={!lines.length} onClick={() => makeBill("both")} className={`${btn} mt-1 min-h-14 w-full bg-brand text-base text-brand-foreground`}>
+          {lines.length ? `Guest bill + Kitchen bill · Rs ${inr(totals.total)}` : "Add dishes to make a bill"}
         </button>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button disabled={!lines.length} onClick={() => makeBill("guest")} className={`${btn} min-h-12 border border-brand text-brand`}>Guest bill only</button>
+          <button disabled={!lines.length} onClick={() => makeBill("kot")} className={`${btn} min-h-12 border border-brand text-brand`}>Kitchen bill only</button>
+        </div>
       </div>
     </>
   );
@@ -477,7 +478,10 @@ export function Pos({ shop }: { shop: Shop }) {
                       <b>{b.billNo}</b> · Rs {inr(b.total)} · {b.pay === "cash" ? "Cash" : "UPI"}
                       <span className="block text-xs text-muted">{clock.format(new Date(b.placedAt))}{queue.some((x) => x.key === b.key) ? " · not sent yet" : " · sent"}</span>
                     </span>
-                    <button className={`${btn} border border-border`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, kot: false, copy: true, at: Date.now() }); }}>Reprint</button>
+                    <span className="flex shrink-0 gap-1.5">
+                      <button className={`${btn} border border-border px-3`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, guest: true, kot: false, copy: true, at: Date.now() }); }}>Guest bill</button>
+                      <button className={`${btn} border border-border px-3`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, guest: false, kot: true, copy: true, at: Date.now() }); }}>Kitchen</button>
+                    </span>
                   </li>
                 ))}
                 {!recent.length && <li className="py-6 text-center text-muted">No bills yet.</li>}
@@ -490,7 +494,7 @@ export function Pos({ shop }: { shop: Shop }) {
 
       {printing && (
         <div className="hidden print:block">
-          <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} />
+          {printing.guest && <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} />}
           {printing.kot && <Kot o={kotOf(printing.bill)} printedAt={printing.at} />}
         </div>
       )}
