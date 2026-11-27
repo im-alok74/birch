@@ -5,18 +5,25 @@ import { gstSplit } from "@/lib/bill";
 import { billNo, lineTotal, priceBill, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
+import { PaperApply } from "@/lib/printer";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Kot, type KotOrder } from "../kot";
 import { PrinterSettings } from "../printer-settings";
-import { PaperApply } from "@/lib/printer";
 import { syncBills } from "./actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
 type Item = PosMenu["categories"][number]["items"][number];
-type Printing = { bill: PosBill; stage: "bill" | "kot"; copy: boolean; at: number };
+type Printing = { bill: PosBill; kot: boolean; copy: boolean; at: number };
 
 const inr = (v: number) => v.toFixed(2);
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-const btn = "inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-semibold transition active:scale-95";
+const clock = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
+const btn = "inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold transition active:scale-95 disabled:opacity-40";
+const seg = (on: boolean) => `${btn} border ${on ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`;
+
+/** A weak connection can leave a request hanging for minutes. Give up waiting after `ms`, so the screen never freezes. */
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 
 /** The printed customer bill (64 mm). Same look as the bill page, built from the bill kept on the device. */
 function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosTax; copy: boolean }) {
@@ -79,7 +86,10 @@ export function Pos({ shop }: { shop: Shop }) {
   const [ready, setReady] = useState(false);
   const [counter, setCounter] = useState("");
   const [menu, setMenu] = useState<PosMenu | null>(null);
+  const [menuAt, setMenuAt] = useState(0);
+  const [stale, setStale] = useState(false); // the device menu is over a day old
   const [online, setOnline] = useState(true);
+  const [authLost, setAuthLost] = useState(false);
   const [queue, setQueue] = useState<store.Queued[]>([]);
   const [recent, setRecent] = useState<PosBill[]>([]);
   const [q, setQ] = useState("");
@@ -90,13 +100,31 @@ export function Pos({ shop }: { shop: Shop }) {
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
   const [pay, setPay] = useState<"cash" | "upi">("cash");
+  const [kotOn, setKotOn] = useState(true);
   const [printing, setPrinting] = useState<Printing | null>(null);
   const [msg, setMsg] = useState("");
+  const [toast, setToast] = useState("");
+  const [sheet, setSheet] = useState(false); // phones: the bill opens as a full screen over the menu
+  const [billsOpen, setBillsOpen] = useState(false);
   const syncing = useRef(false);
+  const pickBox = useRef<HTMLDivElement>(null);
+  const billsBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(pickBox, Boolean(picking), () => setPicking(null));
+  useFocusTrap(billsBox, billsOpen, () => setBillsOpen(false));
 
   const refreshLocal = useCallback(() => {
     setQueue(store.getQueue());
     setRecent(store.getRecent());
+  }, []);
+
+  const loadMenu = useCallback(async () => {
+    const r = await store.refreshMenu();
+    if (r.menu) setMenu(r.menu);
+    const at = store.getMenuAt();
+    setMenuAt(at);
+    setStale(at > 0 && Date.now() - at > 24 * 3600_000);
+    if (r.offline) setOnline(false);
+    if (r.authLost) setAuthLost(true);
   }, []);
 
   // Start: read what is on the device first (works offline), then ask the server whether the menu changed.
@@ -104,13 +132,14 @@ export function Pos({ shop }: { shop: Shop }) {
     const t = setTimeout(() => {
       setCounter(store.getCounter());
       setMenu(store.getMenu());
+      const at = store.getMenuAt();
+      setMenuAt(at);
+      setStale(at > 0 && Date.now() - at > 24 * 3600_000);
+      setKotOn(store.getPref("kot", true));
       setOnline(navigator.onLine);
       refreshLocal();
       setReady(true);
-      void store.refreshMenu().then((r) => {
-        if (r.menu) setMenu(r.menu);
-        if (r.offline) setOnline(false);
-      });
+      void loadMenu();
     }, 0);
     // Keep this page working with no internet: a small service worker caches the page and its scripts.
     if ("serviceWorker" in navigator) {
@@ -120,7 +149,7 @@ export function Pos({ shop }: { shop: Shop }) {
       }).catch(() => {});
     }
     return () => clearTimeout(t);
-  }, [refreshLocal]);
+  }, [refreshLocal, loadMenu]);
 
   const sync = useCallback(async () => {
     if (syncing.current || !navigator.onLine) return;
@@ -128,13 +157,18 @@ export function Pos({ shop }: { shop: Shop }) {
     if (!batch.length) return;
     syncing.current = true;
     try {
-      const results = await syncBills(batch.map((b) => ({ ...b, error: undefined })));
+      const results = await withTimeout(syncBills(batch.map((b) => ({ ...b, error: undefined }))), 20000);
+      if (results.length === 1 && !results[0].key && results[0].error === "signin") {
+        setAuthLost(true); // signed out: the bills stay on the device until someone signs in again
+        return;
+      }
       const sent = results.filter((r) => r.ok).map((r) => r.key);
       if (sent.length) store.markSent(sent);
       for (const r of results) if (!r.ok && r.key) store.markFailed(r.key, r.error ?? "Could not save");
+      setAuthLost(false);
       setOnline(true);
     } catch {
-      setOnline(false); // no connection or the server is unreachable: the bills stay safely on the device
+      setOnline(false); // no connection, or too slow: the bills stay safely on the device and are tried again
     } finally {
       syncing.current = false;
       refreshLocal();
@@ -142,32 +176,53 @@ export function Pos({ shop }: { shop: Shop }) {
   }, [refreshLocal]);
 
   useEffect(() => {
-    const up = () => { setOnline(true); void sync(); };
+    const up = () => { setOnline(true); void sync(); void loadMenu(); };
     const down = () => setOnline(false);
+    const wake = () => { if (!document.hidden) void sync(); };
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
+    document.addEventListener("visibilitychange", wake);
     const t = setInterval(() => void sync(), 30000);
     const first = setTimeout(() => void sync(), 1500);
-    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); clearInterval(t); clearTimeout(first); };
-  }, [sync]);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); document.removeEventListener("visibilitychange", wake); clearInterval(t); clearTimeout(first); };
+  }, [sync, loadMenu]);
 
-  // Print the bill, then the kitchen ticket. One at a time: the next starts when the browser says the previous one finished.
+  // One print job per bill: the customer bill, then (if switched on) the kitchen ticket. They are different paper "pages", so the
+  // printer cuts between them, and the cashier sees one print window instead of two.
   useEffect(() => {
     if (!printing) return;
-    const done = () => setPrinting((p) => (p && p.stage === "bill" && !p.copy ? { ...p, stage: "kot" } : null));
+    const done = () => setPrinting(null);
     window.addEventListener("afterprint", done, { once: true });
     window.print();
   }, [printing]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   const tax = useMemo<PosTax>(() => menu?.tax ?? { gst_percent: 0 }, [menu]);
   const totals = useMemo(() => priceBill(lines, tax), [lines, tax]);
-  const items = useMemo(() => {
+  const count = lines.reduce((n, l) => n + l.qty, 0);
+  const inBill = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of lines) m.set(l.itemId, (m.get(l.itemId) ?? 0) + l.qty);
+    return m;
+  }, [lines]);
+  const shown = useMemo(() => {
     if (!menu) return [];
     const needle = q.trim().toLowerCase();
     return menu.categories
       .filter((c) => cat === "all" || c.id === cat)
-      .flatMap((c) => c.items.filter((i) => !needle || i.name.toLowerCase().includes(needle)).map((i) => ({ i, cat: c.name })));
+      .map((c) => ({ ...c, items: c.items.filter((i) => !needle || i.name.toLowerCase().includes(needle)) }))
+      .filter((c) => c.items.length > 0);
   }, [menu, q, cat]);
+  const today = useMemo(() => {
+    const key = dayKey.format(new Date());
+    const list = recent.filter((b) => dayKey.format(new Date(b.placedAt)) === key);
+    return { n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: list.filter((b) => b.pay === "cash").reduce((s, b) => s + b.total, 0), upi: list.filter((b) => b.pay === "upi").reduce((s, b) => s + b.total, 0) };
+  }, [recent]);
 
   function add(item: Item, variantId: string | null, addonIds: string[]) {
     const v = item.variants.find((x) => x.id === variantId) ?? null;
@@ -179,8 +234,13 @@ export function Pos({ shop }: { shop: Shop }) {
         : [...ls, { key, itemId: item.id, name: item.name, variantId: v?.id ?? null, variantName: v?.name ?? null, unitPrice: v?.price ?? item.price, addons, qty: 1 }],
     );
     setPicking(null);
+    setMsg("");
   }
-  const tap = (item: Item) => (item.variants.length || item.addons.length ? setPicking({ item, variantId: item.variants[0]?.id ?? "", addonIds: [] }) : add(item, null, []));
+  const tap = (item: Item) => {
+    if (item.out) return;
+    if (item.variants.length || item.addons.length) setPicking({ item, variantId: item.variants[0]?.id ?? "", addonIds: [] });
+    else add(item, null, []);
+  };
   const bump = (key: string, d: number) => setLines((ls) => ls.flatMap((l) => (l.key !== key ? [l] : l.qty + d < 1 ? [] : [{ ...l, qty: Math.min(99, l.qty + d) }])));
 
   function makeBill() {
@@ -194,22 +254,28 @@ export function Pos({ shop }: { shop: Shop }) {
     if (!store.enqueue(bill)) { setMsg("This device is out of storage, so the bill was not made. Free some space and try again."); return; }
     store.remember(bill);
     setMsg("");
-    setLines([]); setTable(""); setName("");
+    setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)} · printing…`);
+    setLines([]); setTable(""); setName(""); setSheet(false);
     refreshLocal();
-    setPrinting({ bill, stage: "bill", copy: false, at: Date.now() });
+    setPrinting({ bill, kot: kotOn, copy: false, at: Date.now() });
     void sync();
   }
 
-  if (!ready) return <p className="p-6">Loading…</p>;
+  function pickCounter(c: string) {
+    store.setCounter(c);
+    setCounter(c);
+  }
+
+  if (!ready) return <p className="p-6 text-muted">Loading…</p>;
 
   if (!validCounter(counter))
     return (
       <div className="mx-auto max-w-md p-6">
-        <h1 className="font-display text-3xl">Name this counter</h1>
+        <h1 className="display text-3xl">Name this counter</h1>
         <p className="mt-2 text-muted">Pick one letter for this device. Its bills are numbered A-000001, A-000002 and so on. Every counter or device needs its own letter, or two bills could share a number.</p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-5 grid grid-cols-4 gap-3">
           {"ABCDEFGH".split("").map((c) => (
-            <button key={c} className={`${btn} border border-border bg-surface`} onClick={() => { store.setCounter(c); setCounter(c); }}>{c}</button>
+            <button key={c} className={`${btn} min-h-16 border border-border bg-surface text-2xl`} onClick={() => pickCounter(c)}>{c}</button>
           ))}
         </div>
       </div>
@@ -218,133 +284,205 @@ export function Pos({ shop }: { shop: Shop }) {
   const failed = queue.filter((b) => b.error);
   const waiting = queue.length - failed.length;
 
+  const billPanel = (
+    <>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 className="display text-2xl">Bill</h2>
+        <div className="flex items-center gap-2">
+          {lines.length > 0 && <button onClick={() => setLines([])} className="min-h-11 px-2 text-sm text-muted underline">Clear</button>}
+          <button onClick={() => setSheet(false)} className={`${btn} border border-border lg:hidden`}>Back to menu</button>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        {!lines.length && <p className="py-10 text-center text-muted">Tap a dish to add it to the bill.</p>}
+        <ul className="divide-y divide-border">
+          {lines.map((l) => (
+            <li key={l.key} className="flex items-center gap-2 py-2.5">
+              <span className="min-w-0 flex-1 text-sm leading-snug">
+                <span className="font-semibold">{l.name}</span>{l.variantName ? ` (${l.variantName})` : ""}
+                {l.addons.map((a) => <span key={a.id} className="block text-xs text-muted">+ {a.name}</span>)}
+                <span className="block text-xs tabular-nums text-muted">{inr(l.unitPrice + l.addons.reduce((s, a) => s + a.price, 0))} each</span>
+              </span>
+              <button className="h-11 w-11 rounded-full border border-border bg-background text-lg transition active:scale-90" onClick={() => bump(l.key, -1)} aria-label={l.qty === 1 ? `Remove ${l.name}` : `Fewer ${l.name}`}>{l.qty === 1 ? "×" : "−"}</button>
+              <b className="w-7 text-center text-base tabular-nums">{l.qty}</b>
+              <button className="h-11 w-11 rounded-full border border-border bg-background text-lg transition active:scale-90" onClick={() => bump(l.key, 1)} aria-label={`More ${l.name}`}>+</button>
+              <span className="w-[4.5rem] text-right font-semibold tabular-nums">{inr(lineTotal(l))}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {lines.length > 0 && (
+          <dl className="mb-3 space-y-0.5 text-sm">
+            <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{inr(totals.subtotal)}</dd></div>
+            {totals.tax > 0 && <div className="flex justify-between"><dt className="text-muted">GST {tax.gst_percent}%{tax.inclusive ? " (included)" : ""}</dt><dd className="tabular-nums">{inr(totals.tax)}</dd></div>}
+            <div className="flex justify-between pt-1 text-xl font-bold"><dt>Total</dt><dd className="tabular-nums">Rs {inr(totals.total)}</dd></div>
+          </dl>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button className={seg(type === "dine_in")} onClick={() => setType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>
+          <button className={seg(type === "takeaway")} onClick={() => setType("takeaway")} aria-pressed={type === "takeaway"}>Takeaway</button>
+          {type === "dine_in" && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no. (optional)" maxLength={20} inputMode="numeric" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" aria-label="Table number" />}
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className={`min-h-11 rounded-xl border border-border bg-background px-3 text-base ${type === "takeaway" ? "col-span-2" : ""}`} aria-label="Guest name" />
+          <button className={seg(pay === "cash")} onClick={() => setPay("cash")} aria-pressed={pay === "cash"}>Cash</button>
+          <button className={seg(pay === "upi")} onClick={() => setPay("upi")} aria-pressed={pay === "upi"}>UPI</button>
+        </div>
+        <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" checked={kotOn} onChange={(e) => { setKotOn(e.target.checked); store.setPref("kot", e.target.checked); }} className="h-5 w-5" />
+          Also print the kitchen ticket (KOT)
+        </label>
+        {msg && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{msg}</p>}
+        <button disabled={!lines.length} onClick={makeBill} className={`${btn} mt-2 min-h-14 w-full bg-brand text-base text-brand-foreground`}>
+          {lines.length ? `Paid ${pay === "cash" ? "cash" : "UPI"} · Print bill · Rs ${inr(totals.total)}` : "Add dishes to make a bill"}
+        </button>
+      </div>
+    </>
+  );
+
   return (
     <>
       <PaperApply />
-      <div className="print:hidden">
-        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2">
-          <div className="flex items-center gap-2">
-            <Link href="/kitchen" className="text-sm font-medium underline-offset-4 hover:underline">← Kitchen</Link>
-            <b>Counter {counter}</b>
-            <PrinterSettings className="rounded-full border border-border px-3 py-1 text-xs font-semibold" />
+      <div className="flex h-dvh flex-col bg-background print:hidden">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-2">
+          <Link href="/kitchen" className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Kitchen</Link>
+          <b className="rounded-lg bg-brand px-2.5 py-1 text-sm text-brand-foreground">Counter {counter}</b>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/15 text-veg" : "bg-nonveg/15 text-nonveg"}`} role="status">{online ? "Online" : "Offline · bills are saved here"}</span>
+          {waiting > 0 && <button onClick={() => void sync()} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">{waiting} waiting to send · Send now</button>}
+          <div className="ml-auto flex items-center gap-2">
+            <button onClick={() => setBillsOpen(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Today: {today.n} bills · Rs {inr(today.total)}</button>
+            <PrinterSettings className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold" />
           </div>
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <span className={`rounded-full px-3 py-1 ${online ? "bg-[#1f7a4d]/15 text-[#1f7a4d]" : "bg-[#b3202a]/15 text-[#b3202a]"}`}>{online ? "Online" : "Offline: bills are saved here"}</span>
-            {waiting > 0 && <button onClick={() => void sync()} className="rounded-full border border-border px-3 py-1">{waiting} waiting to send · Send now</button>}
-          </div>
-        </div>
+        </header>
+
+        {authLost && (
+          <p role="alert" className="border-b border-nonveg/30 bg-nonveg/10 px-4 py-2 text-sm">
+            <b>You are signed out.</b> Bills made now are kept on this device and will be sent after you <a className="font-semibold underline" href="/admin/login?next=/kitchen/pos">sign in again</a>.
+          </p>
+        )}
         {failed.length > 0 && (
-          <div className="border-b border-[#b3202a]/30 bg-[#b3202a]/10 px-4 py-2 text-sm">
+          <div className="border-b border-nonveg/30 bg-nonveg/10 px-4 py-2 text-sm">
             <b>{failed.length} bill{failed.length > 1 ? "s" : ""} could not be saved on the server.</b> They are safe on this device. Tell the owner.
             {failed.map((b) => <p key={b.key}>{b.billNo}: {b.error}</p>)}
-            <button className="mt-1 underline" onClick={() => { failed.forEach((b) => store.clearError(b.key)); refreshLocal(); void sync(); }}>Try again</button>
+            <button className="mt-1 min-h-11 underline" onClick={() => { failed.forEach((b) => store.clearError(b.key)); refreshLocal(); void sync(); }}>Try again</button>
           </div>
         )}
+        {!online && stale && <p className="border-b border-border bg-gold/20 px-4 py-1.5 text-center text-xs">Menu and prices last updated {when.format(new Date(menuAt))}. Bills use these prices until the internet is back.</p>}
 
         {!menu ? (
-          <p className="p-6">{online ? "Loading the menu…" : "No menu on this device yet. Connect to the internet once to load it."}</p>
+          <p className="p-8 text-center text-muted">{online ? "Loading the menu…" : "No menu on this device yet. Connect to the internet once to load it."}</p>
         ) : (
-          <div className="mx-auto grid max-w-6xl gap-4 p-4 lg:grid-cols-[1.4fr_1fr]">
-            <section>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a dish" className="min-h-11 w-full rounded-xl border border-border bg-surface px-3" aria-label="Search a dish" />
-              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                {[{ id: "all", name: "All" }, ...menu.categories].map((c) => (
-                  <button key={c.id} onClick={() => setCat(c.id)} className={`${btn} shrink-0 border ${cat === c.id ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>{c.name}</button>
-                ))}
-              </div>
-              <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface">
-                {items.map(({ i }) => (
-                  <li key={i.id}>
-                    <button disabled={i.out} onClick={() => tap(i)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left disabled:opacity-40">
-                      <span><span className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm border ${i.veg ? "border-[#1a7f37] bg-[#1a7f37]" : "border-[#b3202a] bg-[#b3202a]"}`} aria-hidden />{i.name}{i.out ? " (sold out)" : ""}</span>
-                      <span className="shrink-0 font-semibold">{i.variants.length ? "from " : ""}{inr(i.price)}</span>
-                    </button>
-                  </li>
-                ))}
-                {!items.length && <li className="p-4 text-center text-muted">No dish matches.</li>}
-              </ul>
-            </section>
-
-            <aside className="lg:sticky lg:top-16 lg:self-start">
-              <div className="rounded-xl border border-border bg-surface p-3">
-                <h2 className="font-semibold">Bill</h2>
-                {!lines.length && <p className="py-4 text-sm text-muted">Tap a dish to add it.</p>}
-                <ul className="divide-y divide-border">
-                  {lines.map((l) => (
-                    <li key={l.key} className="flex items-center gap-2 py-2 text-sm">
-                      <span className="min-w-0 flex-1">{l.name}{l.variantName ? ` (${l.variantName})` : ""}{l.addons.map((a) => <span key={a.id} className="block text-xs text-muted">+ {a.name}</span>)}</span>
-                      <button className={`${btn} border border-border`} onClick={() => bump(l.key, -1)} aria-label={`Fewer ${l.name}`}>−</button>
-                      <b className="w-6 text-center">{l.qty}</b>
-                      <button className={`${btn} border border-border`} onClick={() => bump(l.key, 1)} aria-label={`More ${l.name}`}>+</button>
-                      <span className="w-16 text-right font-semibold">{inr(lineTotal(l))}</span>
-                    </li>
-                  ))}
-                </ul>
-                {lines.length > 0 && (
-                  <dl className="mt-2 space-y-0.5 border-t border-border pt-2 text-sm">
-                    <div className="flex justify-between"><dt>Subtotal</dt><dd>{inr(totals.subtotal)}</dd></div>
-                    {totals.tax > 0 && <div className="flex justify-between"><dt>GST {tax.gst_percent}%{tax.inclusive ? " (included)" : ""}</dt><dd>{inr(totals.tax)}</dd></div>}
-                    <div className="flex justify-between text-lg font-bold"><dt>Total</dt><dd>Rs {inr(totals.total)}</dd></div>
-                  </dl>
-                )}
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  {(["dine_in", "takeaway"] as const).map((t) => (
-                    <button key={t} onClick={() => setType(t)} className={`${btn} border ${type === t ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{t === "dine_in" ? "Dine in" : "Takeaway"}</button>
-                  ))}
-                  {type === "dine_in" && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no." maxLength={20} className="min-h-11 rounded-xl border border-border px-3" aria-label="Table number" />}
-                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className="min-h-11 rounded-xl border border-border px-3" aria-label="Guest name" />
-                  {(["cash", "upi"] as const).map((p) => (
-                    <button key={p} onClick={() => setPay(p)} className={`${btn} border ${pay === p ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{p === "cash" ? "Cash" : "UPI"}</button>
+          <div className="flex min-h-0 flex-1">
+            <section className="flex min-w-0 flex-1 flex-col" aria-label="Menu">
+              <div className="space-y-2 border-b border-border bg-surface px-3 py-2">
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a dish" className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base" aria-label="Search a dish" />
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {[{ id: "all", name: "All" }, ...menu.categories].map((c) => (
+                    <button key={c.id} onClick={() => setCat(c.id)} className={`${seg(cat === c.id)} shrink-0`}>{c.name}</button>
                   ))}
                 </div>
-                {msg && <p className="mt-2 text-sm font-semibold text-[#b3202a]">{msg}</p>}
-                <button disabled={!lines.length} onClick={makeBill} className={`${btn} mt-3 w-full bg-brand text-brand-foreground disabled:opacity-40`}>Paid · Print bill · Rs {inr(totals.total)}</button>
-                <button disabled={!lines.length} onClick={() => setLines([])} className="mt-2 w-full text-sm text-muted underline disabled:opacity-40">Clear</button>
               </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-28 lg:pb-3">
+                {shown.map((c) => (
+                  <div key={c.id} className="mb-5">
+                    {cat === "all" && <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">{c.name}</h3>}
+                    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                      {c.items.map((i) => {
+                        const n = inBill.get(i.id) ?? 0;
+                        return (
+                          <li key={i.id}>
+                            <button disabled={i.out} onClick={() => tap(i)} className={`relative flex min-h-24 w-full flex-col justify-between rounded-2xl border p-3 text-left transition active:scale-[0.97] disabled:opacity-40 ${n ? "border-brand bg-brand/10" : "border-border bg-surface"}`}>
+                              <span className="flex items-start gap-1.5 pr-6 text-[15px] font-semibold leading-snug">
+                                <span className={`mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-sm ${i.veg ? "bg-veg" : "bg-nonveg"}`} aria-label={i.veg ? "Veg" : "Non-veg"} />
+                                <span className="line-clamp-3">{i.name}</span>
+                              </span>
+                              <span className="mt-2 text-sm tabular-nums text-muted">{i.out ? "Sold out" : `${i.variants.length ? "from " : ""}${inr(i.price)}`}</span>
+                              {n > 0 && <span className="absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-foreground">{n}</span>}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+                {!shown.length && <p className="py-10 text-center text-muted">No dish matches.</p>}
+              </div>
+            </section>
 
-              {recent.length > 0 && (
-                <details className="mt-3 rounded-xl border border-border bg-surface p-3 text-sm">
-                  <summary className="cursor-pointer font-semibold">Recent bills ({recent.length})</summary>
-                  <ul className="mt-2 divide-y divide-border">
-                    {recent.slice(0, 10).map((b) => (
-                      <li key={b.key} className="flex items-center justify-between gap-2 py-2">
-                        <span>{b.billNo} · Rs {inr(b.total)}{queue.some((x) => x.key === b.key) ? " · not sent yet" : ""}</span>
-                        <button className="underline" onClick={() => setPrinting({ bill: b, stage: "bill", copy: true, at: Date.now() })}>Reprint</button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
+            <aside aria-label="Bill" className={`${sheet ? "fixed inset-0 z-30 flex" : "hidden"} flex-col bg-surface lg:static lg:z-auto lg:flex lg:w-[26rem] lg:shrink-0 lg:border-l lg:border-border`}>
+              {billPanel}
             </aside>
           </div>
         )}
 
+        {menu && !sheet && (
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+            <button onClick={() => setSheet(true)} disabled={!lines.length} className="flex min-h-14 w-full items-center justify-between rounded-xl bg-brand px-5 text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-40">
+              <span>{lines.length ? `View bill · ${count} item${count > 1 ? "s" : ""}` : "Tap dishes to start a bill"}</span>
+              {lines.length > 0 && <span className="tabular-nums">Rs {inr(totals.total)}</span>}
+            </button>
+          </div>
+        )}
+
+        {toast && <p role="status" className="fixed left-1/2 top-16 z-40 max-w-[92vw] -translate-x-1/2 rounded-full bg-espresso px-5 py-2 text-center text-sm font-semibold text-[#fbf6ef] shadow-card">{toast}</p>}
+
         {picking && (
-          <div role="dialog" aria-modal="true" aria-label={`Choose options for ${picking.item.name}`} className="fixed inset-0 z-20 grid place-items-end bg-black/40 sm:place-items-center">
-            <div className="w-full max-w-md rounded-t-2xl bg-surface p-4 sm:rounded-2xl">
-              <h3 className="text-lg font-semibold">{picking.item.name}</h3>
+          <div ref={pickBox} role="dialog" aria-modal="true" aria-label={`Choose options for ${picking.item.name}`} className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <h3 className="display text-2xl">{picking.item.name}</h3>
               {picking.item.variants.length > 0 && (
-                <div className="mt-2 grid gap-2">
+                <div className="mt-3 grid gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">Size</p>
                   {picking.item.variants.map((v) => (
-                    <button key={v.id} onClick={() => setPicking({ ...picking, variantId: v.id })} className={`${btn} justify-between border ${picking.variantId === v.id ? "border-brand bg-brand/10" : "border-border"}`}><span>{v.name}</span><span>{inr(v.price)}</span></button>
+                    <button key={v.id} onClick={() => setPicking({ ...picking, variantId: v.id })} aria-pressed={picking.variantId === v.id} className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-semibold transition active:scale-95 ${picking.variantId === v.id ? "border-brand bg-brand/10" : "border-border"}`}><span>{v.name}</span><span className="tabular-nums">{inr(v.price)}</span></button>
                   ))}
                 </div>
               )}
               {picking.item.addons.length > 0 && (
-                <div className="mt-3 grid gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Extras</p>
+                <div className="mt-4 grid gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">Extras</p>
                   {picking.item.addons.map((a) => (
-                    <label key={a.id} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3">
-                      <span className="flex items-center gap-2"><input type="checkbox" checked={picking.addonIds.includes(a.id)} onChange={(e) => setPicking({ ...picking, addonIds: e.target.checked ? [...picking.addonIds, a.id] : picking.addonIds.filter((x) => x !== a.id) })} />{a.name}</span>
-                      <span>+{inr(a.price)}</span>
+                    <label key={a.id} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border px-3">
+                      <span className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={picking.addonIds.includes(a.id)} onChange={(e) => setPicking({ ...picking, addonIds: e.target.checked ? [...picking.addonIds, a.id] : picking.addonIds.filter((x) => x !== a.id) })} />{a.name}</span>
+                      <span className="tabular-nums">+{inr(a.price)}</span>
                     </label>
                   ))}
                 </div>
               )}
-              <div className="mt-4 flex gap-2">
-                <button className={`${btn} flex-1 border border-border`} onClick={() => setPicking(null)}>Cancel</button>
-                <button className={`${btn} flex-1 bg-brand text-brand-foreground`} onClick={() => add(picking.item, picking.variantId || null, picking.addonIds)}>Add</button>
+              <div className="mt-5 flex gap-2">
+                <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setPicking(null)}>Cancel</button>
+                <button className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => add(picking.item, picking.variantId || null, picking.addonIds)}>Add to bill</button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {billsOpen && (
+          <div ref={billsBox} role="dialog" aria-modal="true" aria-label="Today's bills" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="display text-2xl">Bills on this device</h3>
+                <button onClick={() => setBillsOpen(false)} className={`${btn} border border-border`}>Done</button>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+                <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">Today</dt><dd className="font-bold tabular-nums">Rs {inr(today.total)}</dd></div>
+                <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">Cash</dt><dd className="font-bold tabular-nums">Rs {inr(today.cash)}</dd></div>
+                <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">UPI</dt><dd className="font-bold tabular-nums">Rs {inr(today.upi)}</dd></div>
+              </dl>
+              <ul className="mt-3 min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+                {recent.slice(0, 40).map((b) => (
+                  <li key={b.key} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <span>
+                      <b>{b.billNo}</b> · Rs {inr(b.total)} · {b.pay === "cash" ? "Cash" : "UPI"}
+                      <span className="block text-xs text-muted">{clock.format(new Date(b.placedAt))}{queue.some((x) => x.key === b.key) ? " · not sent yet" : " · sent"}</span>
+                    </span>
+                    <button className={`${btn} border border-border`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, kot: false, copy: true, at: Date.now() }); }}>Reprint</button>
+                  </li>
+                ))}
+                {!recent.length && <li className="py-6 text-center text-muted">No bills yet.</li>}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Totals are for bills made on this device today. The admin Orders page has every counter.</p>
             </div>
           </div>
         )}
@@ -352,7 +490,8 @@ export function Pos({ shop }: { shop: Shop }) {
 
       {printing && (
         <div className="hidden print:block">
-          {printing.stage === "bill" ? <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} /> : <Kot o={kotOf(printing.bill)} printedAt={printing.at} />}
+          <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} />
+          {printing.kot && <Kot o={kotOf(printing.bill)} printedAt={printing.at} />}
         </div>
       )}
     </>

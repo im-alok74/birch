@@ -4,7 +4,7 @@
 import type { PosMenu } from "./pos-menu";
 import type { PosBill } from "./pos";
 
-const K = { menu: "birch.pos.menu", etag: "birch.pos.etag", counter: "birch.pos.counter", seq: "birch.pos.seq.", queue: "birch.pos.queue", log: "birch.pos.log" };
+const K = { menu: "birch.pos.menu", menuAt: "birch.pos.menu.at", pref: "birch.pos.pref.", etag: "birch.pos.etag", counter: "birch.pos.counter", seq: "birch.pos.seq.", queue: "birch.pos.queue", log: "birch.pos.log" };
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -24,23 +24,32 @@ function write(key: string, value: unknown) {
 }
 
 export const getMenu = () => read<PosMenu | null>(K.menu, null);
+export const getMenuAt = () => read<number>(K.menuAt, 0);
+export const getPref = (name: string, fallback: boolean) => read<boolean>(K.pref + name, fallback);
+export const setPref = (name: string, v: boolean) => write(K.pref + name, v);
 export const getCounter = () => read<string>(K.counter, "");
 export const setCounter = (c: string) => write(K.counter, c);
 
 /** Fetches the menu only when it changed (ETag). Returns the menu now on the device, or null if there is none yet. */
-export async function refreshMenu(): Promise<{ menu: PosMenu | null; updated: boolean; offline: boolean }> {
+export async function refreshMenu(): Promise<{ menu: PosMenu | null; updated: boolean; offline: boolean; authLost: boolean }> {
   const have = getMenu();
   try {
     const etag = read<string>(K.etag, "");
-    const res = await fetch("/api/pos/menu", { headers: have && etag ? { "If-None-Match": etag } : {}, cache: "no-store" });
-    if (res.status === 304) return { menu: have, updated: false, offline: false };
-    if (!res.ok) return { menu: have, updated: false, offline: false };
+    // A weak connection must not hang the screen: give up after 8 seconds and keep the menu already on the device.
+    const res = await fetch("/api/pos/menu", { headers: have && etag ? { "If-None-Match": etag } : {}, cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (res.status === 401) return { menu: have, updated: false, offline: false, authLost: true };
+    if (res.status === 304) {
+      write(K.menuAt, Date.now());
+      return { menu: have, updated: false, offline: false, authLost: false };
+    }
+    if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return { menu: have, updated: false, offline: false, authLost: false };
     const menu = (await res.json()) as PosMenu;
     write(K.menu, menu);
+    write(K.menuAt, Date.now());
     write(K.etag, res.headers.get("ETag") ?? "");
-    return { menu, updated: true, offline: false };
+    return { menu, updated: true, offline: false, authLost: false };
   } catch {
-    return { menu: have, updated: false, offline: true };
+    return { menu: have, updated: false, offline: true, authLost: false };
   }
 }
 
@@ -68,8 +77,8 @@ export function clearError(key: string) {
   setQueue(getQueue().map((b) => (b.key === key ? { ...b, error: undefined } : b)));
 }
 
-/** Bills already sent, kept briefly on the device so a reprint is possible. */
+/** The last 200 bills made on this device (sent or not), for reprints and the day's totals. */
 export const getRecent = () => read<PosBill[]>(K.log, []);
 export function remember(bill: PosBill) {
-  write(K.log, [bill, ...getRecent()].slice(0, 30));
+  write(K.log, [bill, ...getRecent()].slice(0, 200));
 }

@@ -33,7 +33,12 @@ export type SyncResult = { key: string; ok: boolean; invoiceNo?: string; renumbe
 
 /** Sends counter bills that were made on the device (possibly offline). Each is checked and stored by the database. */
 export async function syncBills(input: unknown): Promise<SyncResult[]> {
-  await assertStaff(["owner", "manager", "kitchen"]);
+  // A signed-out device gets a clear answer instead of an error, so the screen can ask the cashier to sign in again.
+  try {
+    await assertStaff(["owner", "manager", "kitchen"]);
+  } catch {
+    return [{ key: "", ok: false, error: "signin" }];
+  }
   const parsed = z.array(z.unknown()).max(20).safeParse(input);
   if (!parsed.success) return [];
   const db = await createClient();
