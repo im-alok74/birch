@@ -54,14 +54,14 @@ async function HeroX() {
             </dl>
           </div>
           <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-            <div aria-hidden className="absolute -right-6 -top-6 h-40 w-40 rounded-full border-2 border-dashed border-gold/70 [animation:spin_40s_linear_infinite]" />
+            <div aria-hidden className="absolute -right-6 -top-6 h-40 w-40 rounded-full border-2 border-dashed border-gold/70" />
             <div className="relative aspect-[4/5] overflow-hidden rounded-t-[999px] rounded-b-[2rem] border-4 border-gold/70 bg-sand shadow-card">
               <Image src={FEAST_PHOTO} alt="Biryani, kebabs, naan and curries on a Birch table" fill priority sizes="(min-width: 1024px) 40vw, 90vw" className="object-cover" />
             </div>
             <div className="absolute -bottom-5 -left-4 w-32 overflow-hidden rounded-[1.4rem] border-4 border-background shadow-card md:-left-10 md:w-44">
               <Image src={ROOM_PHOTO} alt="A Birch guest room" width={352} height={470} sizes="176px" className="aspect-[3/4] h-auto w-full object-cover" />
             </div>
-            <p className="absolute -right-2 bottom-10 rounded-full bg-espresso px-4 py-2 text-sm font-semibold text-[#fbf6ef] shadow-card md:-right-6 [animation:bob_5s_ease-in-out_infinite]">Biryani · Kebabs · Banquets</p>
+            <p className="absolute -right-2 bottom-10 rounded-full bg-espresso px-4 py-2 text-sm font-semibold text-[#fbf6ef] shadow-card md:-right-6">Biryani · Kebabs · Banquets</p>
           </div>
           </div>
           <ul className="mt-14 grid grid-cols-3 gap-3 md:mt-14 md:gap-6">

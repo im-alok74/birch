@@ -9,10 +9,10 @@ import { orderTypeLabel, type OrderStatus } from "@/lib/order";
 import { createClient } from "@/lib/supabase/browser";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-type KItem = { id: string; name: string; variant_name: string | null; qty: number; addons: { name: string }[]; note: string | null };
+type KItem = { id: string; name: string; variant_name: string | null; qty: number; unit_price: number | string; addons: { name: string; price: number | string }[]; note: string | null };
 type KOrder = {
   id: string; order_no: number; status: OrderStatus; payment_status: string; payment_method: string; order_type: "dine_in" | "takeaway" | "delivery";
-  note: string | null; guest_name: string | null; guest_phone: string | null; total: number; placed_at: string; bench: { label: string } | null; items: KItem[];
+  note: string | null; guest_name: string | null; guest_phone: string | null; subtotal: number | string; discount: number | string; tax: number | string; total: number; placed_at: string; bench: { label: string } | null; items: KItem[];
   table_hint: string | null; delivery_address: string | null; delivery_km: number | null; delivery_lat: number | null; delivery_lng: number | null; delivery_charge: number;
   confirmed_at: string | null; kot_printed_at: string | null;
 };
@@ -20,7 +20,7 @@ type Request = { id: string; kind: "waiter" | "bill"; created_at: string; table_
 type Size = { id: string; name: string; available: boolean };
 
 const SELECT =
-  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,bench:benches(label),items:order_items(id,name,variant_name,qty,addons,note)";
+  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,subtotal,discount,tax,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,bench:benches(label),items:order_items(id,name,variant_name,qty,unit_price,addons,note)";
 const placeLabel = (o: KOrder) => o.bench?.label ?? (o.table_hint ? `Table ${o.table_hint}` : orderTypeLabel[o.order_type]);
 const requestPlace = (r: Request) => r.bench?.label ?? (r.table_hint ? `Table ${r.table_hint}` : "A table");
 const minutesAgo = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));

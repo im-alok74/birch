@@ -4,8 +4,9 @@
 
 /* ---------- Kinetic type: letters rise out of a mask ---------- */
 .split { display: inline; }
-.split .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.08em 0.04em 0.18em; margin: -0.08em -0.04em -0.18em; }
-.split .ch { display: inline-block; animation: ch-up 0.9s cubic-bezier(0.2, 0.85, 0.2, 1) both; animation-delay: calc(var(--i) * 32ms + var(--d, 0ms)); }
+.split .w { display: inline-block; overflow: visible; vertical-align: top; padding: 0.08em 0.04em 0.18em; margin: -0.08em -0.04em -0.18em; }
+/* No letter-by-letter entrance: the headline is simply there when the page opens. */
+.split .ch { display: inline-block; }
 @keyframes ch-up { from { transform: translateY(115%) rotate(7deg); } to { transform: none; } }
 [data-template="minimal"] .split .ch { animation: none; }
 
