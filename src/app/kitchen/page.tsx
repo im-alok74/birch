@@ -20,6 +20,7 @@ async function Gate() {
       }))}
       actions={
         <>
+          <Link href="/kitchen/pos" className="inline-flex min-h-11 items-center rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium text-[#fbf6ef]">Counter billing</Link>
           {staff.role !== "kitchen" && (
             <>
               <Link href="/admin/menu" className="inline-flex min-h-11 items-center rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium text-[#fbf6ef]">Menu control</Link>
