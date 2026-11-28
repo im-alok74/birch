@@ -44,6 +44,8 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
   const [snapAt, setSnapAt] = useState<number | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const flushing = useRef(false);
+  const stamp = useRef("");
+  const lastFull = useRef(0);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [soundOn, setSoundOn] = useState(false);
@@ -102,9 +104,21 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     }
   }, []);
 
+  // "Did anything change?" asked in a few bytes: the time of the latest order change and the ids of open table requests. A quiet
+  // minute then costs almost nothing, instead of re-downloading every order (the free Supabase plan allows 5 GB a month).
+  const peek = useCallback(async () => {
+    const [o, r] = await Promise.all([
+      sb.current.from("orders").select("updated_at").order("updated_at", { ascending: false }).limit(1),
+      sb.current.from("service_requests").select("id").eq("status", "open"),
+    ]);
+    if (o.error || r.error) throw o.error ?? r.error;
+    return `${o.data?.[0]?.updated_at ?? ""}|${(r.data ?? []).map((x) => x.id).join(",")}`;
+  }, []);
+
   const load = useCallback(async () => {
     await flush();
     try {
+      const stampNow = await peek(); // asked before the list, so a change made during the download is noticed next time
       const since = new Date(Date.now() - 12 * 3600_000).toISOString();
       // Served orders stay on screen while payment is due, and for 20 minutes after, so the bill can be printed.
       const recent = new Date(Date.now() - 20 * 60_000).toISOString();
@@ -120,6 +134,8 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
       if (o.error || r.error) throw o.error ?? r.error;
       const list = o.data as unknown as KOrder[];
       const reqs = r.data as unknown as Request[];
+      stamp.current = stampNow;
+      lastFull.current = Date.now();
       setOffline(false);
       setSnapAt(null);
       setOrders(list);
@@ -152,7 +168,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     } catch {
       setOffline(true);
     }
-  }, [beep, flush]);
+  }, [beep, flush, peek]);
 
   // Realtime pushes changes; polling is the fallback if the socket drops.
   // Open with the last orders saved on this device, so a reload with no internet still shows the kitchen. Also keeps the screen's
@@ -203,7 +219,16 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
 
   useEffect(() => {
     // Realtime is the main path; this is the safety net, so it is slow while the socket is up and idle while the screen is off.
-    const id = setInterval(() => !document.hidden && load(), live ? 60_000 : 5_000);
+    // Every few seconds when the live connection is down, every two minutes when it is up. Each round only asks "did anything change?";
+    // the full list is downloaded when the answer is yes, and at least every five minutes (served orders leave the list by time alone).
+    const id = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        if ((await peek()) !== stamp.current || Date.now() - lastFull.current > 5 * 60_000) await load();
+      } catch {
+        setOffline(true);
+      }
+    }, live ? 120_000 : 15_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     const wake = () => !document.hidden && load();
     window.addEventListener("online", load);
@@ -214,7 +239,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
       window.removeEventListener("online", load);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [load, live]);
+  }, [load, live, peek]);
 
   // The saved auto-print choice (set after the first paint so the page and the server agree).
   useEffect(() => {
