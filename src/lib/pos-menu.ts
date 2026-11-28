@@ -11,6 +11,8 @@ export type PosMenu = {
       name: string;
       veg: boolean;
       price: number;
+      /** Sold at the printed MRP (Diet Coke): the cashier types the price when adding it to a bill. */
+      mrp?: boolean;
       out: boolean;
       variants: { id: string; name: string; price: number }[];
       addons: { id: string; name: string; price: number }[];

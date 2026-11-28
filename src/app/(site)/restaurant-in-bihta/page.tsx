@@ -22,7 +22,7 @@ async function Body() {
   const [s, menu] = await Promise.all([getSettings(), getMenu()]);
   const cats = menu.filter((c) => c.items.length);
   const all = cats.flatMap((c) => c.items);
-  const min = Math.min(...all.map((i) => i.price));
+  const min = Math.min(...all.filter((i) => i.price > 0).map((i) => i.price));
   const veg = all.filter((i) => i.is_veg).length;
   const hours = `${formatTime(s.hours.open)} to ${formatTime(s.hours.close)}`;
   const faq: [string, string][] = [
@@ -51,7 +51,7 @@ async function Body() {
           <li key={c.id}>
             <Link href={`/menu/${c.slug}`} className="flex min-h-11 flex-col justify-center rounded-2xl border border-border bg-surface px-4 py-3 transition hover:border-brand">
               <span className="font-semibold">{c.name}</span>
-              <span className="text-xs text-muted">{c.items.length} dishes from {formatPrice(Math.min(...c.items.map((i) => i.price)))}</span>
+              <span className="text-xs text-muted">{c.items.length} dishes from {formatPrice(Math.min(...c.items.filter((i) => i.price > 0).map((i) => i.price)))}</span>
             </Link>
           </li>
         ))}

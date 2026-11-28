@@ -7,7 +7,7 @@ import { placeOrder } from "@/app/t/[code]/actions";
 import { cart, useCart } from "@/lib/cart";
 import { deliveryFee, type DeliveryRules } from "@/lib/delivery";
 import { quoteDelivery, type Quote } from "@/lib/delivery-actions";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceOrMrp } from "@/lib/format";
 import { useWaiterMode } from "@/lib/waiter-mode";
 import { spring } from "@/lib/motion/tokens";
 import { SheetFrame } from "./item-sheet";
@@ -153,7 +153,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, deliver
                         <p className="font-medium leading-snug">{l.name}</p>
                         {(l.variantName || l.addonNames.length > 0) && <p className="text-xs text-muted">{[l.variantName, ...l.addonNames].filter(Boolean).join(" · ")}</p>}
                         {l.note && <p className="text-xs italic text-muted">“{l.note}”</p>}
-                        <p className="text-sm tabular-nums text-muted">{formatPrice(l.unitPrice)} each</p>
+                        <p className="text-sm tabular-nums text-muted">{priceOrMrp(l.unitPrice)}{l.unitPrice > 0 ? " each" : ""}</p>
                       </div>
                       <div className="flex items-center gap-1.5" role="group" aria-label={`Quantity of ${l.name}`}>
                         <button className={stepper} aria-label={l.qty === 1 ? `Remove ${l.name}` : "One less"} onClick={() => cart.setQty(l.key, l.qty - 1)}>{l.qty === 1 ? <TrashIcon /> : "−"}</button>
@@ -238,6 +238,7 @@ export function CartDrawer({ code, tableLabel, onNotAtTable, gstPercent, deliver
               <p className="mt-1 flex justify-between"><span className="text-muted">GST {gstPercent}%</span><span className="tabular-nums">{formatPrice(tax)}</span></p>
               {kind === "delivery" && <p className="mt-1 flex justify-between"><span className="text-muted">Delivery</span><span className="tabular-nums">{quote ? (fee === 0 ? "Free" : formatPrice(fee)) : "Check fee"}</span></p>}
               <p className="mt-2 flex justify-between border-t border-border pt-2 text-base font-semibold"><span>Total</span><span className="tabular-nums">{formatPrice(total)}</span></p>
+              {lines.some((l) => l.unitPrice === 0) && <p className="mt-2 text-xs font-medium text-muted">Items marked MRP are charged at the printed MRP. The staff add it to your bill, so the total above does not include them yet.</p>}
               <p className="mt-2 text-xs text-muted">{kind === "delivery" ? "We will call you to confirm your order and address, and take payment by UPI QR before we send it. There is no online payment on this website." : (waiter ? "This order goes straight to the kitchen. The guest pays at the counter (cash or UPI) when they are done." : "A waiter will confirm your order first. Pay at the counter (cash or UPI) when you are done.")}</p>
             </div>
           </>

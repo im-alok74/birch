@@ -33,7 +33,7 @@ async function Menu() {
       hasMenuItem: c.items.map((i) => ({
         "@type": "MenuItem",
         name: i.name,
-        offers: { "@type": "Offer", price: i.price, priceCurrency: "INR" },
+        offers: i.price > 0 ? { "@type": "Offer", price: i.price, priceCurrency: "INR" } : undefined,
         suitableForDiet: i.is_veg ? "https://schema.org/VegetarianDiet" : undefined,
       })),
     })),

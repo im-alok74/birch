@@ -3,7 +3,7 @@ import { m, useDragControls } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { DishPhoto } from "@/components/dish-photo";
 import { cart } from "@/lib/cart";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceOrMrp } from "@/lib/format";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import type { MenuItem } from "@/lib/data/menu";
 import { duration, spring } from "@/lib/motion/tokens";
@@ -102,7 +102,7 @@ export function ItemSheet({ item, onClose, onAdded, favourite }: { item: MenuIte
               </span>
               {item.is_veg ? "Vegetarian" : "Non-vegetarian"}
               <span aria-hidden>·</span>
-              <span className="font-semibold tabular-nums text-foreground">{formatPrice(variant?.price ?? item.price)}</span>
+              <span className="font-semibold tabular-nums text-foreground">{priceOrMrp(variant?.price ?? item.price)}</span>
             </p>
           </div>
           {favourite && (
@@ -141,7 +141,7 @@ export function ItemSheet({ item, onClose, onAdded, favourite }: { item: MenuIte
                     <input type="radio" name="variant" checked={variantId === v.id} disabled={!v.available} onChange={() => setVariantId(v.id)} className="h-5 w-5 accent-[var(--brand)]" />
                     {v.name}
                   </span>
-                  <span className="tabular-nums text-muted">{v.available ? formatPrice(v.price) : "Currently unavailable"}</span>
+                  <span className="tabular-nums text-muted">{v.available ? priceOrMrp(v.price) : "Currently unavailable"}</span>
                 </label>
               ))}
             </div>
@@ -178,7 +178,7 @@ export function ItemSheet({ item, onClose, onAdded, favourite }: { item: MenuIte
           <button className={stepper} aria-label="One more" disabled={qty >= 20} onClick={() => setQty((q) => Math.min(20, q + 1))}>+</button>
         </div>
         <button onClick={add} disabled={variant ? !variant.available : false} className="min-h-12 flex-1 rounded-full bg-brand px-5 text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-50">
-          Add to order · {formatPrice(unit * qty)}
+          Add to order{unit > 0 ? ` · ${formatPrice(unit * qty)}` : ""}
         </button>
       </div>
     </SheetFrame>

@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { getMenu } from "@/lib/data/menu";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceOrMrp } from "@/lib/format";
 import { abs, breadcrumbLd, JsonLd, pageMeta } from "@/lib/seo";
 
 const find = async (slug: string) => (await getMenu()).find((c) => c.slug === slug);
-const range = (prices: number[]) => ({ min: Math.min(...prices), max: Math.max(...prices) });
+// MRP dishes (price 0) are left out of price ranges and structured data.
+const range = (prices: number[]) => ({ min: Math.min(...prices.filter((p) => p > 0)), max: Math.max(...prices) });
 
 // One page per menu category, so a search like "biryani in Patna" has a page that is about biryani.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -36,7 +37,7 @@ async function Category({ params }: { params: Promise<{ slug: string }> }) {
       "@type": "MenuItem",
       name: i.name,
       description: i.description ?? undefined,
-      offers: { "@type": "Offer", price: i.price, priceCurrency: "INR" },
+      offers: i.price > 0 ? { "@type": "Offer", price: i.price, priceCurrency: "INR" } : undefined,
       suitableForDiet: i.is_veg ? "https://schema.org/VegetarianDiet" : undefined,
     })),
   };
@@ -59,7 +60,7 @@ async function Category({ params }: { params: Promise<{ slug: string }> }) {
                 {i.description && <p className="mt-1 text-sm leading-relaxed text-muted">{i.description}</p>}
                 {i.sold_out && <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">Sold out today</p>}
               </div>
-              <p className="shrink-0 font-semibold tabular-nums">{formatPrice(i.price)}</p>
+              <p className="shrink-0 font-semibold tabular-nums">{priceOrMrp(i.price)}</p>
             </li>
           ))}
         </ul>

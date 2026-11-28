@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Cup } from "@/components/fx/fx";
 import { Wordmark } from "@/components/wordmark";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceOrMrp } from "@/lib/format";
 import { duration, ease, spring } from "@/lib/motion/tokens";
 import { orderTypeLabel, stepsFor, type TrackedOrder } from "@/lib/order";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
@@ -217,7 +217,7 @@ export function OrderTracker({ id }: { id: string }) {
                 {(it.variant_name || it.addons.length > 0) && <span className="block text-xs text-muted">{[it.variant_name, ...it.addons.map((a) => a.name)].filter(Boolean).join(" · ")}</span>}
                 {it.note && <span className="block text-xs italic text-muted">“{it.note}”</span>}
               </span>
-              <span className="tabular-nums">{formatPrice((it.unit_price + it.addons.reduce((n, a) => n + a.price, 0)) * it.qty)}</span>
+              <span className="tabular-nums">{priceOrMrp((it.unit_price + it.addons.reduce((n, a) => n + a.price, 0)) * it.qty)}</span>
             </li>
           ))}
         </ul>

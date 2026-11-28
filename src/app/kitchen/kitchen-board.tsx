@@ -12,7 +12,7 @@ import { orderTypeLabel, type OrderStatus } from "@/lib/order";
 import { createClient } from "@/lib/supabase/browser";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-type KItem = { id: string; name: string; variant_name: string | null; qty: number; unit_price: number | string; addons: { name: string; price: number | string }[]; note: string | null };
+type KItem = { id: string; name: string; variant_name: string | null; qty: number; unit_price: number | string; price_pending?: boolean; addons: { name: string; price: number | string }[]; note: string | null };
 type KOrder = {
   id: string; order_no: number; status: OrderStatus; payment_status: string; payment_method: string; order_type: "dine_in" | "takeaway" | "delivery";
   note: string | null; guest_name: string | null; guest_phone: string | null; subtotal: number | string; discount: number | string; tax: number | string; total: number; placed_at: string; bench: { label: string } | null; items: KItem[];
@@ -23,7 +23,7 @@ type Request = { id: string; kind: "waiter" | "bill"; created_at: string; table_
 type Size = { id: string; name: string; available: boolean };
 
 const SELECT =
-  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,subtotal,discount,tax,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,bench:benches(label),items:order_items(id,name,variant_name,qty,unit_price,addons,note)";
+  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,subtotal,discount,tax,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,bench:benches(label),items:order_items(id,name,variant_name,qty,unit_price,price_pending,addons,note)";
 const placeLabel = (o: KOrder) => o.bench?.label ?? (o.table_hint ? `Table ${o.table_hint}` : orderTypeLabel[o.order_type]);
 const requestPlace = (r: Request) => r.bench?.label ?? (r.table_hint ? `Table ${r.table_hint}` : "A table");
 const minutesAgo = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
@@ -66,6 +66,9 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
   const seenReq = useRef<Set<string> | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  // MRP drinks (Diet Coke): the price typed for each unpriced order line, and the lines being saved.
+  const [mrp, setMrp] = useState<Record<string, string>>({});
+  const [mrpBusy, setMrpBusy] = useState<Set<string>>(new Set());
   const inflight = useRef(new Set<string>());
   const soldDialog = useRef<HTMLDivElement>(null);
   useFocusTrap(soldDialog, soldPanel, () => setSoldPanel(false));
@@ -337,6 +340,20 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     }
   }
 
+  /** Saves the MRP of one drink on an order. The server refuses to confirm, print or take payment for the order until every MRP is set. */
+  async function saveMrp(lineId: string) {
+    const price = Number(mrp[lineId]);
+    if (!(price > 0) || price > 100000) return setError("Enter the MRP in rupees.");
+    if (!navigator.onLine) return setError("No internet. The MRP must be saved before the order can be confirmed.");
+    setError("");
+    setMrpBusy((s) => new Set(s).add(lineId));
+    const { error: e } = await sb.current.rpc("set_mrp_price", { p_line: lineId, p_price: price });
+    setMrpBusy((s) => { const n = new Set(s); n.delete(lineId); return n; });
+    if (e) return setError(e.code === "P0001" ? e.message : "Could not save the MRP. Try again.");
+    setMrp((m) => { const n = { ...m }; delete n[lineId]; return n; });
+    await load();
+  }
+
   async function flipDish(id: string, next: boolean) {
     setDishState((s) => ({ ...s, [id]: next }));
     try {
@@ -386,6 +403,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     const isDelivery = o.order_type === "delivery";
     const pending = busy.has(o.id);
     const paid = o.payment_status === "paid";
+    const needsMrp = o.items.some((i) => i.price_pending);
     return (
       <li key={o.id} className={`rounded-2xl bg-surface p-4 shadow-card ${isNew ? "border-2 border-brand" : "border border-border"} ${fresh.has(o.id) ? "kitchen-new" : ""}`}>
         <div className="flex items-start justify-between gap-3">
@@ -424,21 +442,29 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
               {i.variant_name && <span className="font-semibold"> ({i.variant_name})</span>}
               {i.addons.length > 0 && <span className="block text-base text-muted">+ {i.addons.map((a) => a.name).join(", ")}</span>}
               {i.note && <span className="mt-0.5 block rounded bg-gold/20 px-2 py-0.5 text-base font-medium">{i.note}</span>}
+              {i.price_pending && (
+                <span className="mt-1 flex items-center gap-2 rounded-lg border-2 border-nonveg bg-nonveg/10 p-2">
+                  <label className="text-base font-bold text-nonveg" htmlFor={`mrp-${i.id}`}>MRP ₹ (each)</label>
+                  <input id={`mrp-${i.id}`} inputMode="decimal" value={mrp[i.id] ?? ""} onChange={(e) => setMrp((m) => ({ ...m, [i.id]: e.target.value.replace(/[^0-9.]/g, "") }))} onKeyDown={(e) => e.key === "Enter" && void saveMrp(i.id)} placeholder="from the bottle" className="min-h-11 w-32 rounded-lg border border-border bg-background px-3 text-lg tabular-nums" />
+                  <button type="button" disabled={mrpBusy.has(i.id) || !(Number(mrp[i.id]) > 0)} onClick={() => void saveMrp(i.id)} className="min-h-11 rounded-lg bg-nonveg px-4 text-base font-semibold text-white disabled:opacity-50">{mrpBusy.has(i.id) ? "Saving…" : "Set price"}</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
         {o.note && <p className="mt-3 rounded-lg bg-gold/20 p-2 text-lg font-medium">Note: {o.note}</p>}
-        <p className="mt-3 text-sm text-muted">{formatMoney(o.total)} · {paid ? "Paid" : "Payment not received yet"}</p>
+        <p className="mt-3 text-sm text-muted">{formatMoney(o.total)}{needsMrp ? " + MRP drinks" : ""} · {paid ? "Paid" : "Payment not received yet"}</p>
+        {needsMrp && <p role="alert" className="mt-2 rounded-lg bg-nonveg/10 p-2 text-base font-semibold text-nonveg">Enter the MRP of the drink first. The order cannot be confirmed or printed until it has a price.</p>}
 
         <div className="mt-3 grid gap-2">
           {isNew ? (
             <>
               {isDelivery ? (
-                <button disabled={pending} onClick={() => confirm(`Delivery #${o.order_no}: verified, and ${formatMoney(o.total)} received? It will go to the kitchen.`) && run(o.id, "confirm_order", { p_paid: true })} className={`${big} bg-brand text-brand-foreground`}>
+                <button disabled={pending || needsMrp} onClick={() => confirm(`Delivery #${o.order_no}: verified, and ${formatMoney(o.total)} received? It will go to the kitchen.`) && run(o.id, "confirm_order", { p_paid: true })} className={`${big} bg-brand text-brand-foreground`}>
                   {pending ? "Saving…" : "Payment received · send to kitchen"}
                 </button>
               ) : (
-                <button disabled={pending} onClick={() => run(o.id, "confirm_order", { p_paid: false })} className={`${big} bg-brand text-brand-foreground`}>
+                <button disabled={pending || needsMrp} onClick={() => run(o.id, "confirm_order", { p_paid: false })} className={`${big} bg-brand text-brand-foreground`}>
                   {pending ? "Saving…" : "Confirm order"}
                 </button>
               )}

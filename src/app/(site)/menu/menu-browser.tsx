@@ -5,7 +5,7 @@ import { Beans, SplitText, Steam } from "@/components/fx/fx";
 import { Reveal } from "@/components/motion";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CartLine } from "@/lib/cart";
-import { formatPrice } from "@/lib/format";
+import { priceOrMrp } from "@/lib/format";
 import { inWindow, istClock } from "@/lib/hours";
 import type { MenuCategory, MenuItem } from "@/lib/data/menu";
 
@@ -71,7 +71,7 @@ function MenuCard({ item, ordering, index, reveal }: { item: MenuItem; ordering?
   const inner = (
     <>
         {ordering ? (
-          <button type="button" onClick={() => ordering.onOpen(item)} disabled={item.sold_out} className="block text-left" aria-label={`${item.name}, ${formatPrice(price)}${total ? `, ${total} in your order` : ""}. Open details`}>
+          <button type="button" onClick={() => ordering.onOpen(item)} disabled={item.sold_out} className="block text-left" aria-label={`${item.name}, ${priceOrMrp(price)}${total ? `, ${total} in your order` : ""}. Open details`}>
             {head}
           </button>
         ) : (
@@ -89,7 +89,7 @@ function MenuCard({ item, ordering, index, reveal }: { item: MenuItem; ordering?
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-lg font-bold tabular-nums">{formatPrice(price)}</span>
+            <span className="text-lg font-bold tabular-nums">{priceOrMrp(price)}</span>
             {ordering && !item.sold_out && (
               line ? (
                 <span role="group" aria-label={`Quantity of ${item.name}`} className="flex items-center overflow-hidden rounded-lg border border-brand bg-brand/10">

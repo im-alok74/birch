@@ -26,6 +26,7 @@ export async function GET(req: Request) {
           name: i.name,
           veg: i.is_veg,
           price: i.price,
+          mrp: i.price_on_request,
           out: i.sold_out,
           variants: i.variants.filter((v) => v.available).map((v) => ({ id: v.id, name: v.name, price: Number(v.price) })),
           addons: i.addons,

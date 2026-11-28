@@ -96,7 +96,7 @@ export function Pos({ shop }: { shop: Shop }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
   const [lines, setLines] = useState<PosLine[]>([]);
-  const [picking, setPicking] = useState<{ item: Item; variantId: string; addonIds: string[] } | null>(null);
+  const [picking, setPicking] = useState<{ item: Item; variantId: string; addonIds: string[]; mrp: string } | null>(null);
   const [type, setType] = useState<"dine_in" | "takeaway">("dine_in");
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
@@ -223,21 +223,24 @@ export function Pos({ shop }: { shop: Shop }) {
     return { n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: list.filter((b) => b.pay === "cash").reduce((s, b) => s + b.total, 0), upi: list.filter((b) => b.pay === "upi").reduce((s, b) => s + b.total, 0) };
   }, [recent]);
 
-  function add(item: Item, variantId: string | null, addonIds: string[]) {
+  function add(item: Item, variantId: string | null, addonIds: string[], mrp = 0) {
     const v = item.variants.find((x) => x.id === variantId) ?? null;
     const addons = item.addons.filter((a) => addonIds.includes(a.id));
-    const key = [item.id, v?.id ?? "", ...addons.map((a) => a.id).sort()].join("|");
+    const key = [item.id, v?.id ?? "", mrp || "", ...addons.map((a) => a.id).sort()].join("|");
     setLines((ls) =>
       ls.some((l) => l.key === key)
         ? ls.map((l) => (l.key === key ? { ...l, qty: Math.min(99, l.qty + 1) } : l))
-        : [...ls, { key, itemId: item.id, name: item.name, variantId: v?.id ?? null, variantName: v?.name ?? null, unitPrice: v?.price ?? item.price, addons, qty: 1 }],
+        : [...ls, { key, itemId: item.id, name: item.name, variantId: v?.id ?? null, variantName: v?.name ?? null, unitPrice: mrp > 0 ? mrp : v?.price ?? item.price, addons, qty: 1 }],
     );
     setPicking(null);
     setMsg("");
   }
+  // An MRP dish (Diet Coke) has no menu price: the cashier must type the MRP before it can go on the bill.
+  // price 0 also counts, so a menu saved on this device before the MRP flag existed cannot print a Rs 0 drink.
+  const isMrp = (i: Item) => Boolean(i.mrp) || i.price === 0;
   const tap = (item: Item) => {
     if (item.out) return;
-    if (item.variants.length || item.addons.length) setPicking({ item, variantId: item.variants[0]?.id ?? "", addonIds: [] });
+    if (item.variants.length || item.addons.length || isMrp(item)) setPicking({ item, variantId: item.variants[0]?.id ?? "", addonIds: [], mrp: "" });
     else add(item, null, []);
   };
   const bump = (key: string, d: number) => setLines((ls) => ls.flatMap((l) => (l.key !== key ? [l] : l.qty + d < 1 ? [] : [{ ...l, qty: Math.min(99, l.qty + d) }])));
@@ -245,6 +248,7 @@ export function Pos({ shop }: { shop: Shop }) {
   /** Saves the sale, then prints what was chosen: the guest bill, the kitchen ticket (KOT), or both. */
   function makeBill(print: PrintChoice) {
     if (!lines.length || !counter) return;
+    if (lines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return; }
     const n = store.nextSeq(counter);
     const bill: PosBill = {
       key: crypto.randomUUID(), billNo: billNo(counter, n), placedAt: new Date().toISOString(), orderType: type, table: type === "dine_in" ? table.trim() : "",
@@ -398,7 +402,7 @@ export function Pos({ shop }: { shop: Shop }) {
                                 <span className={`mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-sm ${i.veg ? "bg-veg" : "bg-nonveg"}`} aria-label={i.veg ? "Veg" : "Non-veg"} />
                                 <span className="line-clamp-3">{i.name}</span>
                               </span>
-                              <span className="mt-2 text-sm tabular-nums text-muted">{i.out ? "Sold out" : `${i.variants.length ? "from " : ""}${inr(i.price)}`}</span>
+                              <span className="mt-2 text-sm tabular-nums text-muted">{i.out ? "Sold out" : isMrp(i) ? "MRP · type price" : `${i.variants.length ? "from " : ""}${inr(i.price)}`}</span>
                               {n > 0 && <span className="absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-foreground">{n}</span>}
                             </button>
                           </li>
@@ -436,9 +440,15 @@ export function Pos({ shop }: { shop: Shop }) {
                 <div className="mt-3 grid gap-2">
                   <p className="text-xs font-bold uppercase tracking-wider text-muted">Size</p>
                   {picking.item.variants.map((v) => (
-                    <button key={v.id} onClick={() => setPicking({ ...picking, variantId: v.id })} aria-pressed={picking.variantId === v.id} className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-semibold transition active:scale-95 ${picking.variantId === v.id ? "border-brand bg-brand/10" : "border-border"}`}><span>{v.name}</span><span className="tabular-nums">{inr(v.price)}</span></button>
+                    <button key={v.id} onClick={() => setPicking({ ...picking, variantId: v.id })} aria-pressed={picking.variantId === v.id} className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-sm font-semibold transition active:scale-95 ${picking.variantId === v.id ? "border-brand bg-brand/10" : "border-border"}`}><span>{v.name}</span><span className="tabular-nums">{isMrp(picking.item) ? "MRP" : inr(v.price)}</span></button>
                   ))}
                 </div>
+              )}
+              {isMrp(picking.item) && (
+                <label className="mt-4 grid gap-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-nonveg">MRP ₹ (from the bottle) · required</span>
+                  <input autoFocus inputMode="decimal" value={picking.mrp} onChange={(e) => setPicking({ ...picking, mrp: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="e.g. 60" className="min-h-12 rounded-xl border-2 border-nonveg bg-background px-4 text-lg tabular-nums" />
+                </label>
               )}
               {picking.item.addons.length > 0 && (
                 <div className="mt-4 grid gap-2">
@@ -453,7 +463,7 @@ export function Pos({ shop }: { shop: Shop }) {
               )}
               <div className="mt-5 flex gap-2">
                 <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setPicking(null)}>Cancel</button>
-                <button className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => add(picking.item, picking.variantId || null, picking.addonIds)}>Add to bill</button>
+                <button disabled={isMrp(picking.item) && !(Number(picking.mrp) > 0)} className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => add(picking.item, picking.variantId || null, picking.addonIds, isMrp(picking.item) ? Number(picking.mrp) : 0)}>Add to bill</button>
               </div>
             </div>
           </div>
