@@ -221,7 +221,7 @@ export function MenuBrowser({ categories, ordering, summary, reveal = false }: {
           </div>
         )}
         {shown.map((c) => (
-          <section key={c.id} id={c.slug} className="scroll-mt-48 pt-8">
+          <section key={c.id} id={c.slug} className="menu-section scroll-mt-48 pt-8">
             <div className="mb-4 flex items-center gap-3">
               <h3 className="font-display text-2xl">{c.name}</h3>
               <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-brand/50 to-transparent" />
