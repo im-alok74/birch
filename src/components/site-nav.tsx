@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AccountLink } from "./account-link";
 import { CartButton } from "./cart-button";
+import { BedIcon, HomeIcon, MoreIcon, UtensilsIcon } from "./icons";
 import { InstallApp } from "./install-app";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -91,8 +92,9 @@ function MoreMenu() {
         aria-expanded={open}
         aria-controls="more-menu"
         onClick={() => setOpenOn(open ? null : path)}
-        className={`flex min-h-14 w-full items-center justify-center text-xs font-medium transition-colors active:scale-95 ${on || open ? "text-brand" : "text-muted"}`}
+        className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs font-medium transition active:scale-95 ${on || open ? "text-brand" : "text-muted"}`}
       >
+        <MoreIcon />
         More
       </button>
       {open && (
@@ -117,13 +119,14 @@ function MoreMenu() {
 /** Thumb-reach navigation for phones: Home, Menu, Cart in the middle, Rooms, More. */
 export function BottomNav() {
   const active = useActive();
-  const tab = (l: { href: string; label: string }) => (
+  const tab = (l: { href: string; label: string }, Icon: typeof HomeIcon) => (
     <li key={l.href}>
       <Link
         href={l.href}
         aria-current={active(l.href) ? "page" : undefined}
-        className={`flex min-h-14 items-center justify-center text-xs font-medium transition-colors active:scale-95 ${active(l.href) ? "text-brand" : "text-muted"}`}
+        className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors active:scale-95 ${active(l.href) ? "text-brand" : "text-muted"}`}
       >
+        <Icon />
         {l.label}
       </Link>
     </li>
@@ -131,10 +134,10 @@ export function BottomNav() {
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <ul className="mx-auto grid max-w-xl grid-cols-5">
-        {tab(links[0])}
-        {tab(links[1])}
+        {tab(links[0], HomeIcon)}
+        {tab(links[1], UtensilsIcon)}
         <li><CartButton variant="tab" /></li>
-        {tab(links[2])}
+        {tab(links[2], BedIcon)}
         <MoreMenu />
       </ul>
     </nav>

@@ -66,3 +66,12 @@ export const KeyIcon = (p: SVGProps<SVGSVGElement>) => (
 export const LogoutIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" /></svg>
 );
+export const HomeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 11 12 4l8 7M6 10v10h12V10M10 20v-5h4v5" /></svg>
+);
+export const BedIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.6" /></svg>
+);
+export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
+);

@@ -7,6 +7,7 @@ import { Kot } from "./kot";
 import { PrinterSettings } from "./printer-settings";
 import { PaperApply } from "@/lib/printer";
 import * as offlineStore from "@/lib/kitchen-offline";
+import { FULL_EVERY_MS, isOnScreen, latestChange, mergeOrders, OVERLAP_MS, WINDOW_MS } from "@/lib/kitchen-merge";
 import { formatMoney } from "@/lib/format";
 import { orderTypeLabel, type OrderStatus } from "@/lib/order";
 import { createClient } from "@/lib/supabase/browser";
@@ -17,13 +18,17 @@ type KOrder = {
   id: string; order_no: number; status: OrderStatus; payment_status: string; payment_method: string; order_type: "dine_in" | "takeaway" | "delivery";
   note: string | null; guest_name: string | null; guest_phone: string | null; subtotal: number | string; discount: number | string; tax: number | string; total: number; placed_at: string; bench: { label: string } | null; items: KItem[];
   table_hint: string | null; delivery_address: string | null; delivery_km: number | null; delivery_lat: number | null; delivery_lng: number | null; delivery_charge: number;
-  confirmed_at: string | null; kot_printed_at: string | null;
+  confirmed_at: string | null; kot_printed_at: string | null; updated_at?: string;
 };
 type Request = { id: string; kind: "waiter" | "bill"; created_at: string; table_hint: string | null; bench: { label: string } | null };
 type Size = { id: string; name: string; available: boolean };
 
 const SELECT =
-  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,subtotal,discount,tax,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,bench:benches(label),items:order_items(id,name,variant_name,qty,unit_price,price_pending,addons,note)";
+  "id,order_no,status,payment_status,payment_method,order_type,note,guest_name,guest_phone,subtotal,discount,tax,total,placed_at,table_hint,delivery_address,delivery_km,delivery_lat,delivery_lng,delivery_charge,confirmed_at,kot_printed_at,updated_at,bench:benches(label),items:order_items(id,name,variant_name,qty,unit_price,price_pending,addons,note)";
+/** Orders shown per column before "Show more". A full download is capped, and a burst of changes falls back to one. */
+const PAGE = 12;
+const FULL_LIMIT = 300;
+const DELTA_LIMIT = 100;
 const placeLabel = (o: KOrder) => o.bench?.label ?? (o.table_hint ? `Table ${o.table_hint}` : orderTypeLabel[o.order_type]);
 const requestPlace = (r: Request) => r.bench?.label ?? (r.table_hint ? `Table ${r.table_hint}` : "A table");
 const minutesAgo = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
@@ -46,6 +51,11 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
   const flushing = useRef(false);
   const stamp = useRef("");
   const lastFull = useRef(0);
+  // The list as last downloaded, and the time of the newest order change seen, so a refresh can ask only for what changed since.
+  const ordersRef = useRef<KOrder[] | null>(null);
+  const cursor = useRef("");
+  // How many orders each column shows before "Show more" (the screen stays quick on a busy night).
+  const [shownCount, setShownCount] = useState({ incoming: PAGE, confirmed: PAGE, served: PAGE });
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [soundOn, setSoundOn] = useState(false);
@@ -118,27 +128,58 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     return `${o.data?.[0]?.updated_at ?? ""}|${(r.data ?? []).map((x) => x.id).join(",")}`;
   }, []);
 
+  /** Every order that belongs on the screen right now. Used for the first look and now and then as a safety net. */
+  const fullList = useCallback(async () => {
+    const since = new Date(Date.now() - WINDOW_MS).toISOString();
+    // Served orders stay on screen while payment is due, and for 20 minutes after, so the bill can be printed.
+    const recent = new Date(Date.now() - 20 * 60_000).toISOString();
+    const o = await sb.current
+      .from("orders")
+      .select(SELECT)
+      .or(`status.in.(received,preparing,ready),and(status.eq.served,payment_status.eq.unpaid),and(status.eq.served,updated_at.gte.${recent})`)
+      .gte("placed_at", since)
+      .order("placed_at")
+      .limit(FULL_LIMIT);
+    if (o.error) throw o.error;
+    return o.data as unknown as KOrder[];
+  }, []);
+
   const load = useCallback(async () => {
     await flush();
     try {
       const stampNow = await peek(); // asked before the list, so a change made during the download is noticed next time
-      const since = new Date(Date.now() - 12 * 3600_000).toISOString();
-      // Served orders stay on screen while payment is due, and for 20 minutes after, so the bill can be printed.
-      const recent = new Date(Date.now() - 20 * 60_000).toISOString();
-      const [o, r] = await Promise.all([
-        sb.current
+      const have = ordersRef.current;
+      const stale = !have || !cursor.current || Date.now() - lastFull.current > FULL_EVERY_MS;
+      const reqsP = sb.current.from("service_requests").select("id,kind,created_at,table_hint,bench:benches(label)").eq("status", "open").order("created_at");
+      let list: KOrder[] | null = null;
+      if (!stale) {
+        // Only the orders that changed since the last look, merged into the list already on the screen.
+        const since = new Date(Date.now() - WINDOW_MS).toISOString();
+        const d = await sb.current
           .from("orders")
           .select(SELECT)
-          .or(`status.in.(received,preparing,ready),and(status.eq.served,payment_status.eq.unpaid),and(status.eq.served,updated_at.gte.${recent})`)
+          .gt("updated_at", new Date(Date.parse(cursor.current) - OVERLAP_MS).toISOString())
           .gte("placed_at", since)
-          .order("placed_at"),
-        sb.current.from("service_requests").select("id,kind,created_at,table_hint,bench:benches(label)").eq("status", "open").order("created_at"),
-      ]);
-      if (o.error || r.error) throw o.error ?? r.error;
-      const list = o.data as unknown as KOrder[];
+          .order("updated_at")
+          .limit(DELTA_LIMIT);
+        if (d.error) throw d.error;
+        const changed = d.data as unknown as KOrder[];
+        // A burst bigger than one page of changes is not worth merging: take a fresh full list instead.
+        if (changed.length < DELTA_LIMIT) {
+          list = mergeOrders(have!, changed, Date.now());
+          cursor.current = latestChange(changed, cursor.current);
+        }
+      }
+      if (!list) {
+        list = await fullList();
+        lastFull.current = Date.now();
+        cursor.current = stampNow.split("|")[0] || cursor.current || new Date().toISOString();
+      }
+      const r = await reqsP;
+      if (r.error) throw r.error;
       const reqs = r.data as unknown as Request[];
       stamp.current = stampNow;
-      lastFull.current = Date.now();
+      ordersRef.current = list;
       setOffline(false);
       setSnapAt(null);
       setOrders(list);
@@ -171,7 +212,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     } catch {
       setOffline(true);
     }
-  }, [beep, flush, peek]);
+  }, [beep, flush, peek, fullList]);
 
   // Realtime pushes changes; polling is the fallback if the socket drops.
   // Open with the last orders saved on this device, so a reload with no internet still shows the kitchen. Also keeps the screen's
@@ -227,12 +268,17 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     const id = setInterval(async () => {
       if (document.hidden) return;
       try {
-        if ((await peek()) !== stamp.current || Date.now() - lastFull.current > 5 * 60_000) await load();
+        if ((await peek()) !== stamp.current || Date.now() - lastFull.current > FULL_EVERY_MS) await load();
       } catch {
         setOffline(true);
       }
     }, live ? 120_000 : 15_000);
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    const tick = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      // A served order that has been paid for a while leaves the list by time alone, with no download.
+      setOrders((list) => (list && list.some((o) => !isOnScreen(o, t)) ? list.filter((o) => isOnScreen(o, t)) : list));
+    }, 30_000);
     const wake = () => !document.hidden && load();
     window.addEventListener("online", load);
     document.addEventListener("visibilitychange", wake);
@@ -376,6 +422,15 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
 
   const all = orders ?? [];
   const incoming = all.filter((o) => o.status === "received");
+  /** "Show more" at the end of a long column. */
+  const more = (col: "incoming" | "confirmed" | "served", total: number) =>
+    total > shownCount[col] ? (
+      <li key={`more-${col}`}>
+        <button onClick={() => setShownCount((c) => ({ ...c, [col]: c[col] + PAGE }))} className="min-h-12 w-full rounded-xl border border-border bg-surface text-base font-semibold transition active:scale-95">
+          Show {Math.min(PAGE, total - shownCount[col])} more · {total - shownCount[col]} not shown
+        </button>
+      </li>
+    ) : null;
   const confirmed = all.filter((o) => o.status === "preparing" || o.status === "ready");
   const served = all.filter((o) => o.status === "served");
   const big = "min-h-14 rounded-xl px-4 text-lg font-semibold transition active:scale-95 disabled:opacity-60";
@@ -585,8 +640,9 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
               </h2>
               <p className="mb-3 text-sm text-muted">Confirm each order. It goes to the kitchen and its ticket prints.</p>
               <ul className="space-y-4">
-                {incoming.map(renderOrder)}
+                {incoming.slice(0, shownCount.incoming).map(renderOrder)}
                 {incoming.length === 0 && <li className="rounded-2xl border border-dashed border-border p-8 text-center text-muted">No new orders</li>}
+                {more("incoming", incoming.length)}
               </ul>
             </section>
 
@@ -597,13 +653,14 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
               </h2>
               <p className="mb-3 text-sm text-muted">Press Served (or Delivered) when it reaches the guest.</p>
               <ul className="space-y-4">
-                {confirmed.map(renderOrder)}
+                {confirmed.slice(0, shownCount.confirmed).map(renderOrder)}
                 {confirmed.length === 0 && <li className="rounded-2xl border border-dashed border-border p-8 text-center text-muted">Nothing to serve</li>}
+                {more("confirmed", confirmed.length)}
               </ul>
               {served.length > 0 && (
                 <>
                   <h3 className="mb-2 mt-6 text-lg font-bold text-muted">Served: payment and bill</h3>
-                  <ul className="space-y-2">{served.map(renderServed)}</ul>
+                  <ul className="space-y-2">{served.slice(0, shownCount.served).map(renderServed)}{more("served", served.length)}</ul>
                 </>
               )}
             </section>

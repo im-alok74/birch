@@ -21,7 +21,7 @@ export async function SiteHeader() {
           <DesktopNav />
           <div className="flex items-center gap-2 lg:hidden">
             <ThemeToggle className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />
-            <OpenBadge hours={hours} compact className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />
+            <OpenBadge hours={hours} compact className="!border-white/25 !bg-white/10 !text-[#fbf6ef] max-[380px]:!hidden" />
             <AccountLink className="inline-flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-medium text-gold" />
           </div>
         </div>

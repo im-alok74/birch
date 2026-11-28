@@ -2,38 +2,43 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { Sortable } from "@/components/admin/sortable";
 import { btn, card, input } from "@/components/admin/ui";
 import { bulkSet, removeItemImage, reorderItems, setItemImage, setPrice, toggleItem } from "./actions";
 
 export type AdminItem = { id: string; category_id: string; name: string; price: number; is_veg: boolean; sold_out: boolean; hidden: boolean; is_special: boolean; discontinued: string[]; image: { url: string; blur: string | null } | null };
+export type MenuFilters = { cat: string; q: string; filter?: "sold_out" | "hidden"; noPhoto: boolean; onlyDisc: boolean };
 type Flag = "sold_out" | "hidden" | "is_special";
 
 const flagLabel: Record<Flag, string> = { sold_out: "Sold out", hidden: "Hidden", is_special: "Today's special" };
 
-export function MenuManager({ categories, initial, filter, uploadsReady }: { categories: { id: string; name: string }[]; initial: AdminItem[]; filter?: string; uploadsReady: boolean }) {
+const chip = (on: boolean, tone: "espresso" | "brand") =>
+  `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm ${on ? (tone === "brand" ? "border-brand bg-brand text-brand-foreground" : "border-espresso bg-espresso text-[#fbf6ef]") : "border-border bg-surface"}`;
+
+/**
+ * One page of the menu list. Searching, the category chips and the filters are links and a form, so the server filters and
+ * pages the list (20 dishes at a time). Only the dishes on this page are loaded; everything on this screen edits them in place.
+ */
+export function MenuManager({ categories, initial, filters, counts, uploadsReady }: { categories: { id: string; name: string }[]; initial: AdminItem[]; filters: MenuFilters; counts: { noPhoto: number; discontinued: number; shown: number }; uploadsReady: boolean }) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
-  const [cat, setCat] = useState("all");
-  const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [noPhoto, setNoPhoto] = useState(false);
-  const [onlyDisc, setOnlyDisc] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const { cat, q, filter, noPhoto, onlyDisc } = filters;
 
-  const shown = useMemo(
-    () =>
-      items.filter(
-        (i) => (cat === "all" || i.category_id === cat) && (!q || i.name.toLowerCase().includes(q.toLowerCase())) && (!noPhoto || !i.image) && (!onlyDisc || i.discontinued.length > 0) && (!filter || (filter === "sold_out" ? i.sold_out : filter === "hidden" ? i.hidden : true)),
-      ),
-    [items, cat, q, filter, noPhoto, onlyDisc],
-  );
-  const withoutPhoto = items.filter((i) => !i.image).length;
-  const discontinuedCount = items.filter((i) => i.discontinued.length > 0).length;
+  /** The address for this list with some filters changed; changing a filter always goes back to page 1. */
+  const href = (over: Partial<{ cat: string; photo: string; disc: string; q: string }>) => {
+    const p = new URLSearchParams();
+    const next = { cat: cat === "all" ? "" : cat, photo: noPhoto ? "none" : "", disc: onlyDisc ? "1" : "", q, ...over };
+    for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
+    if (filter) p.set("filter", filter);
+    const qs = p.toString();
+    return qs ? `/admin/menu?${qs}` : "/admin/menu";
+  };
   const canReorder = cat !== "all" && !q && !filter && !noPhoto && !onlyDisc;
 
   /** Optimistic update: change the screen now, undo and explain if the server refuses. */
@@ -64,8 +69,16 @@ export function MenuManager({ categories, initial, filter, uploadsReady }: { cat
 
   return (
     <div>
-      <div className="flex gap-3">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search items" aria-label="Search items" className={input} />
+      <div className="flex flex-wrap gap-3 sm:flex-nowrap">
+        <form action="/admin/menu" className="flex min-w-0 flex-1 gap-2">
+          {cat !== "all" && <input type="hidden" name="cat" value={cat} />}
+          {noPhoto && <input type="hidden" name="photo" value="none" />}
+          {onlyDisc && <input type="hidden" name="disc" value="1" />}
+          {filter && <input type="hidden" name="filter" value={filter} />}
+          <input name="q" defaultValue={q} placeholder="Search items" aria-label="Search items" className={input} />
+          <button className={`${btn.ghost} shrink-0`}>Search</button>
+          {q && <Link href={href({ q: "" })} prefetch={false} className="inline-flex min-h-11 shrink-0 items-center px-1 text-sm font-semibold text-brand">Clear</Link>}
+        </form>
         <Link href="/admin/menu/new" className={`${btn.primary} shrink-0`}>Add item</Link>
       </div>
       {!uploadsReady && (
@@ -74,20 +87,20 @@ export function MenuManager({ categories, initial, filter, uploadsReady }: { cat
         </p>
       )}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
-        <button onClick={() => setNoPhoto((v) => !v)} aria-pressed={noPhoto} className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm ${noPhoto ? "border-espresso bg-espresso text-[#fbf6ef]" : "border-border bg-surface"}`}>
-          No photo <span className="text-xs opacity-75">{withoutPhoto}</span>
-        </button>
-        <button onClick={() => setOnlyDisc((v) => !v)} aria-pressed={onlyDisc} className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm ${onlyDisc ? "border-espresso bg-espresso text-[#fbf6ef]" : "border-border bg-surface"}`}>
-          Discontinued sizes <span className="text-xs opacity-75">{discontinuedCount}</span>
-        </button>
+        <Link href={href({ photo: noPhoto ? "" : "none" })} prefetch={false} aria-current={noPhoto ? "true" : undefined} className={chip(noPhoto, "espresso")}>
+          No photo <span className="text-xs opacity-75">{counts.noPhoto}</span>
+        </Link>
+        <Link href={href({ disc: onlyDisc ? "" : "1" })} prefetch={false} aria-current={onlyDisc ? "true" : undefined} className={chip(onlyDisc, "espresso")}>
+          Discontinued sizes <span className="text-xs opacity-75">{counts.discontinued}</span>
+        </Link>
         {[{ id: "all", name: "All" }, ...categories].map((c) => (
-          <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={cat === c.id} className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm ${cat === c.id ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>
+          <Link key={c.id} href={href({ cat: c.id === "all" ? "" : c.id })} prefetch={false} aria-current={cat === c.id ? "true" : undefined} className={chip(cat === c.id, "brand")}>
             {c.name}
-          </button>
+          </Link>
         ))}
       </div>
 
-      {filter && <p className="mb-2 text-sm text-muted">Showing {filter === "sold_out" ? "sold out" : "hidden"} items. <Link className="text-brand" href="/admin/menu">Show all</Link></p>}
+      {filter && <p className="mb-2 text-sm text-muted">Showing {filter === "sold_out" ? "sold out" : "hidden"} items. <Link className="text-brand" prefetch={false} href="/admin/menu">Show all</Link></p>}
       {canReorder && <p className="mb-2 text-sm text-muted">Drag the handle to reorder this category.</p>}
       <p role="status" aria-live="polite" className="min-h-5 text-sm text-nonveg">{error}</p>
 
@@ -102,21 +115,23 @@ export function MenuManager({ categories, initial, filter, uploadsReady }: { cat
         </div>
       )}
 
-      {shown.length === 0 ? (
-        <p className="py-12 text-center text-muted">No items here.</p>
+      {items.length === 0 ? (
+        <p className="py-12 text-center text-muted">
+          No items here.{(q || noPhoto || onlyDisc || cat !== "all" || filter) && <> <Link className="text-brand" prefetch={false} href="/admin/menu">Clear filters</Link></>}
+        </p>
       ) : (
-        <Sortable items={shown} onReorder={canReorder ? reorder : () => {}} className="space-y-2">
+        <Sortable items={items} onReorder={canReorder ? reorder : () => {}} className="space-y-2">
           {(item, handle) => (
             <div className={`${card} ${item.hidden ? "opacity-60" : ""}`}>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:flex-nowrap">
                 {canReorder && handle}
                 <input type="checkbox" aria-label={`Select ${item.name}`} checked={picked.has(item.id)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(item.id); else n.delete(item.id); return n; })} className="mr-2 h-5 w-5 shrink-0 accent-[var(--brand)]" />
                 <button type="button" onClick={() => setEditing(editing === item.id ? null : item.id)} aria-expanded={editing === item.id} aria-label={item.image ? `Edit photo of ${item.name}` : `Add photo for ${item.name}`} className="relative mr-2 h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-border text-[10px] font-medium text-muted">
                   {item.image ? <Image src={item.image.url} alt="" fill sizes="48px" className="object-cover" /> : <span className="flex h-full items-center justify-center text-center leading-tight">Add<br />photo</span>}
                 </button>
                 <span aria-label={item.is_veg ? "Vegetarian" : "Non-vegetarian"} className={`h-3 w-3 shrink-0 rounded-full ${item.is_veg ? "bg-veg" : "bg-nonveg"}`} />
-                <Link href={`/admin/menu/${item.id}`} className="ml-2 min-w-0 flex-1 truncate font-medium">{item.name}{item.discontinued.length > 0 && <span className="ml-2 rounded-full bg-gold/25 px-2 py-0.5 text-xs font-semibold text-gold-text">{item.discontinued.join(", ")} discontinued</span>}</Link>
-                <label className="flex items-center gap-1 text-sm text-muted">
+                <Link href={`/admin/menu/${item.id}`} className="ml-2 min-w-0 flex-1 basis-32 truncate font-medium">{item.name}{item.discontinued.length > 0 && <span className="ml-2 rounded-full bg-gold/25 px-2 py-0.5 text-xs font-semibold text-gold-text">{item.discontinued.join(", ")} discontinued</span>}</Link>
+                <label className="ml-auto flex items-center gap-1 text-sm text-muted">
                   ₹
                   <input
                     type="number"
