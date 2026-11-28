@@ -66,8 +66,8 @@
   --color-info: var(--info);
   --color-veg: var(--veg);
   --color-nonveg: var(--nonveg);
-  --font-sans: var(--font-inter);
-  --font-display: var(--font-fraunces);
+  --font-sans: "Rupee", var(--font-inter);
+  --font-display: "Rupee Serif", var(--font-fraunces);
   --font-script: var(--font-allura);
   --radius-card: var(--radius-card);
   --radius-sheet: var(--radius-sheet);
@@ -77,7 +77,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: "Rupee", var(--font-inter), system-ui, sans-serif;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -120,7 +120,7 @@ body {
 
 /* Big serif headings sit tighter, like a printed menu. */
 @layer components {
-  .display { font-family: var(--font-fraunces), serif; letter-spacing: -0.02em; line-height: 1.05; }
+  .display { font-family: "Rupee Serif", var(--font-fraunces), serif; letter-spacing: -0.02em; line-height: 1.05; }
 }
 
 /* Scrolling ticker on the home page. Stops for people who prefer reduced motion. */
@@ -128,3 +128,16 @@ body {
 .marquee { animation: marquee 38s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }
 
+
+/* The menu has well over a hundred dishes. A phone only lays out and paints the categories near the screen (the rest are skipped
+   until you scroll to them), which keeps a cheap phone smooth. The text is still all in the page, so search engines see it. */
+.menu-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+
+/* The rupee sign is the only character that makes the browser download the big "latin-ext" font files (about 115 KB, for one
+   symbol). Every phone already has it in its own font, so a tiny "Rupee" family (first in each font list) covers just that
+   symbol from the phone's own fonts, and the website fonts are never asked for it. */
+@font-face { font-family: "Rupee"; src: local("Roboto"), local("Noto Sans"), local("Segoe UI"), local("Arial"), local("Helvetica"); unicode-range: U+20B9; }
+@font-face { font-family: "Rupee Serif"; src: local("Noto Serif"), local("Georgia"), local("Times New Roman"); unicode-range: U+20B9; }
+
+/* Home page: everything below the first screen is laid out and its pictures fetched only when you scroll near it. */
+.home > section ~ section { content-visibility: auto; contain-intrinsic-size: auto 700px; }

@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { MotionProvider } from "@/components/motion";
 import { CartHost } from "@/components/order/cart-host";
+import { RegisterWorker } from "@/components/register-worker";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { getSettings, templateOf } from "@/lib/data/site";
 
@@ -31,6 +32,7 @@ function SiteBody({ children }: { children: ReactNode }) {
       <Suspense>
         <Cart />
       </Suspense>
+      <RegisterWorker />
     </>
   );
 }

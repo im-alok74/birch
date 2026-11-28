@@ -4,7 +4,7 @@ import { Album, Catering, Categories, Faq, FinalCta, Hero, HowItWorks, OffersTea
 /** The calm look: the home page as designed first. */
 export function HomeMinimal() {
   return (
-    <main>
+    <main className="home">
       <Suspense fallback={<div className="min-h-[80svh]" />}>
         <Hero />
       </Suspense>

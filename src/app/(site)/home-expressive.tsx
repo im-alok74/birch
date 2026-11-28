@@ -272,7 +272,7 @@ async function ClosingX() {
 
 export function HomeExpressive() {
   return (
-    <main>
+    <main className="home">
       <div className="scroll-bar" aria-hidden />
       <Suspense fallback={<div className="min-h-[80svh] bg-espresso" />}>
         <HeroX />

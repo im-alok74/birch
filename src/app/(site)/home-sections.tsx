@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { MapEmbed } from "@/components/map-embed";
 import Link from "next/link";
 import { CoffeeHero } from "@/components/fx/fx";
 import { HomePicks } from "@/components/home-picks";
@@ -345,7 +346,7 @@ export async function Visit() {
           </div>
         </Reveal>
         <Reveal delay={0.08}>
-          <iframe title="Birch on Google Maps" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="h-72 w-full rounded-3xl border border-border md:h-full md:min-h-72" src={`https://www.google.com/maps?q=${encodeURIComponent("Birch Restaurant & Events, Amhara, Patna")}&output=embed`} />
+          <MapEmbed className="h-72 w-full rounded-3xl border border-border md:h-full md:min-h-72" />
         </Reveal>
       </div>
     </section>

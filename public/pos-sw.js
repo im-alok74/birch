@@ -1,6 +1,8 @@
+// Keeps the counter billing and kitchen screens working with no internet, and helps guests on a weak connection (the file keeps its
+// first name so devices that already installed it keep working).
 // Keeps the counter billing and kitchen screens working with no internet. It only touches /kitchen/pos, /kitchen and the site's own script and
 // style files; every other request goes straight to the network as normal. Bills themselves are saved by the page.
-const CACHE = "birch-pos-v2";
+const CACHE = "birch-pos-v3";
 const PAGES = ["/kitchen/pos", "/kitchen"];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -27,6 +29,25 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // Guests: the menu and a table's order page. The network gets 3 seconds; after that a phone that has seen the page before is shown
+  // its saved copy (and the fresh copy still arrives in the background for next time). A first visit always waits for the network.
+  // The server still checks every price and dish when an order is placed, so a saved page can never change what is charged.
+  if (req.mode === "navigate" && (url.pathname === "/menu" || url.pathname.startsWith("/t/"))) {
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(req);
+        const net = fetch(req).then((r) => {
+          if (r.ok && !r.redirected) cache.put(req, r.clone());
+          return !r.ok && hit ? hit : r;
+        });
+        if (!hit) return net;
+        net.catch(() => {}); // if the saved copy wins the race, a later network failure is not an error
+        return Promise.race([net, new Promise((done) => setTimeout(() => done(hit), 3000))]).catch(() => hit);
+      })(),
+    );
+    return;
+  }
   const isStatic = url.pathname.startsWith("/_next/static/");
   const isPage = PAGES.includes(url.pathname) && req.mode === "navigate";
   if (!isStatic && !isPage) return;

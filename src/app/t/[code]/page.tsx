@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { OrderApp } from "@/components/order/order-app";
+import { RegisterWorker } from "@/components/register-worker";
 import { getCustomer } from "@/lib/customer";
 import { getMenu } from "@/lib/data/menu";
 import { getSettings } from "@/lib/data/site";
@@ -70,8 +71,11 @@ async function Table({ params }: { params: Promise<{ code: string }> }) {
 
 export default function TablePage({ params }: { params: Promise<{ code: string }> }) {
   return (
-    <Suspense fallback={<Skeleton />}>
-      <Table params={params} />
-    </Suspense>
+    <>
+      <Suspense fallback={<Skeleton />}>
+        <Table params={params} />
+      </Suspense>
+      <RegisterWorker />
+    </>
   );
 }
