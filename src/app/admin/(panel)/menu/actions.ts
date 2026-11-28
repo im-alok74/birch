@@ -28,6 +28,18 @@ const itemSchema = z.object({
 });
 
 const published = () => updateTag("menu");
+
+/** Several dishes can share one photo. Its file is deleted only when the last dish or category using it lets go. */
+async function releaseImage(db: Awaited<ReturnType<typeof createClient>>, img: { id: string; public_id: string } | null) {
+  if (!img) return;
+  const [items, cats] = await Promise.all([
+    db.from("items").select("id", { count: "exact", head: true }).eq("image_id", img.id),
+    db.from("categories").select("id", { count: "exact", head: true }).eq("image_id", img.id),
+  ]);
+  if (items.error || cats.error || (items.count ?? 0) + (cats.count ?? 0) > 0) return; // still in use (or unsure): keep the file
+  await db.from("media_assets").delete().eq("id", img.id);
+  await destroyAsset(img.public_id);
+}
 const text = (f: FormData, k: string) => String(f.get(k) ?? "");
 const timeOrNull = (f: FormData, k: string) => text(f, k) || null;
 
@@ -119,11 +131,7 @@ export async function deleteItem(id: string) {
   const { data: item } = await db.from("items").select("image:media_assets!items_image_id_fkey(id,public_id)").eq("id", itemId).single();
   const { error } = await db.from("items").delete().eq("id", itemId);
   if (error) throw new Error("Could not delete the item.");
-  const img = item?.image as unknown as { id: string; public_id: string } | null;
-  if (img) {
-    await db.from("media_assets").delete().eq("id", img.id);
-    await destroyAsset(img.public_id);
-  }
+  await releaseImage(db, item?.image as unknown as { id: string; public_id: string } | null);
   published();
 }
 
@@ -153,10 +161,7 @@ export async function setItemImage(itemId: string, upload: z.input<typeof upload
   const { error: linkError } = await db.from("items").update({ image_id: asset.id }).eq("id", id);
   if (linkError) return { error: "Could not attach the photo." };
   const prev = old?.image as unknown as { id: string; public_id: string } | null;
-  if (prev && prev.public_id !== u.data.public_id) {
-    await db.from("media_assets").delete().eq("id", prev.id);
-    await destroyAsset(prev.public_id);
-  }
+  if (prev && prev.public_id !== u.data.public_id) await releaseImage(db, prev);
   published();
   return { ok: true, image: { url, blur } };
 }
@@ -168,9 +173,6 @@ export async function removeItemImage(itemId: string) {
   const { data } = await db.from("items").select("image:media_assets!items_image_id_fkey(id,public_id)").eq("id", id).single();
   const img = data?.image as unknown as { id: string; public_id: string } | null;
   await db.from("items").update({ image_id: null }).eq("id", id);
-  if (img) {
-    await db.from("media_assets").delete().eq("id", img.id);
-    await destroyAsset(img.public_id);
-  }
+  await releaseImage(db, img);
   published();
 }
