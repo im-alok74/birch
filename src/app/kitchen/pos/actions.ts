@@ -1,6 +1,7 @@
 "use server";
 import { z } from "zod";
 import { assertStaff } from "@/lib/admin/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const bill = z.object({
@@ -82,4 +83,33 @@ export async function syncBills(input: unknown): Promise<SyncResult[]> {
     else out.push({ key: v.key, ok: true, invoiceNo: (data as { invoice_no?: string })?.invoice_no, renumbered: Boolean((data as { renumbered?: boolean })?.renumbered) });
   }
   return out;
+}
+
+export type VoidResult = { ok: boolean; found?: boolean; error?: string };
+
+/**
+ * Cancels a bill that was already made. The manager PIN is checked inside the database (a cashier cannot cancel without it).
+ * If no PIN is set, only an owner or manager may cancel. The sale stays in the records, marked cancelled with its reason.
+ */
+export async function voidBill(input: { key: string; reason: string; pin: string }): Promise<VoidResult> {
+  const staff = await assertStaff(["owner", "manager", "kitchen"]);
+  const p = z.object({ key: z.string().min(8).max(80), reason: z.string().trim().min(3).max(120), pin: z.string().max(8) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Type a reason (at least 3 letters)." };
+  const db = await createClient();
+  const { data: has } = await db.rpc("has_manager_pin");
+  if (has === true) {
+    if (!/^\d{4,8}$/.test(p.data.pin)) return { ok: false, error: "Enter the manager PIN." };
+    const { data: good, error } = await db.rpc("verify_manager_pin", { p_pin: p.data.pin });
+    if (error) return { ok: false, error: error.code === "P0001" ? error.message : "Could not check the PIN. Try again." };
+    if (good !== true) return { ok: false, error: "Wrong PIN." };
+  } else if (staff.role === "kitchen") {
+    return { ok: false, error: "Set a manager PIN in Admin, Counter and billing, or ask the owner or manager to cancel this bill." };
+  }
+  const admin = createAdminClient();
+  const { data: o } = await admin.from("orders").select("id,status,note").eq("cafe_id", staff.cafeId).eq("idempotency_key", p.data.key).maybeSingle();
+  if (!o) return { ok: true, found: false }; // the bill never reached the server: the counter just drops it from its queue
+  if (o.status === "cancelled") return { ok: true, found: true };
+  const { error } = await admin.from("orders").update({ status: "cancelled", note: `${o.note ?? ""} | CANCELLED: ${p.data.reason}`.slice(0, 600) }).eq("id", o.id);
+  if (error) return { ok: false, error: "Could not cancel the bill. Try again." };
+  return { ok: true, found: true };
 }

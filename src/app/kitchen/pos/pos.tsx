@@ -7,16 +7,17 @@ import { DEFAULT_COUNTER } from "@/lib/pos-config";
 import { waHref } from "@/lib/format";
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
+import { getTabs, markAllSent, mergeLines, nextKot, saveTabs, splitLines, unsentLines, type Tab } from "@/lib/pos-tabs";
 import { PaperApply } from "@/lib/printer";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Kot, type KotOrder } from "../kot";
 import { PrinterSettings } from "../printer-settings";
-import { syncBills } from "./actions";
+import { syncBills, voidBill } from "./actions";
 import { verifyManagerPin } from "../../admin/(panel)/counter/actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
 type Item = PosMenu["categories"][number]["items"][number];
-type Printing = { bill: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number };
+type Printing = { bill: PosBill; kotBill?: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number };
 type PrintChoice = "both" | "guest" | "kot" | "whatsapp";
 const PAY_LABEL = { cash: "CASH", upi: "UPI", split: "CASH + UPI", later: "PAY LATER" } as const;
 
@@ -138,6 +139,16 @@ export function Pos({ shop }: { shop: Shop }) {
   const [toast, setToast] = useState("");
   const [sheet, setSheet] = useState(false); // phones: the bill opens as a full screen over the menu
   const [billsOpen, setBillsOpen] = useState(false);
+  const [tabs, setTabs] = useState<Tab[]>([]); // tables left open: dishes ordered so far, kept on this device
+  const [tabId, setTabId] = useState<string | null>(null); // the open table now on the bill, if any
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const [voidAsk, setVoidAsk] = useState<{ bill: PosBill; reason: string; pin: string; error: string; busy: boolean } | null>(null);
+  const voidBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(voidBox, Boolean(voidAsk), () => setVoidAsk(null));
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitKeys, setSplitKeys] = useState<string[]>([]);
+  const tabsBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(tabsBox, tabsOpen, () => setTabsOpen(false));
   const syncing = useRef(false);
   const pickBox = useRef<HTMLDivElement>(null);
   const billsBox = useRef<HTMLDivElement>(null);
@@ -176,6 +187,7 @@ export function Pos({ shop }: { shop: Shop }) {
       setStale(at > 0 && Date.now() - at > 24 * 3600_000);
       setOnline(navigator.onLine);
       refreshLocal();
+      setTabs(getTabs());
       setReady(true);
       void loadMenu();
     }, 0);
@@ -285,13 +297,14 @@ export function Pos({ shop }: { shop: Shop }) {
   }, [menu, q, cat]);
   const today = useMemo(() => {
     const key = dayKey.format(new Date());
-    const list = recent.filter((b) => dayKey.format(new Date(b.placedAt)) === key);
+    const day = recent.filter((b) => dayKey.format(new Date(b.placedAt)) === key);
+    const list = day.filter((b) => !b.voided);
     const paid = list.filter((b) => b.pay !== "later");
     const cash = paid.reduce((s, b) => s + (b.pay === "cash" ? b.total : b.pay === "split" ? b.cashAmount ?? 0 : 0), 0);
     const upi = paid.reduce((s, b) => s + (b.pay === "upi" ? b.total : b.pay === "split" ? b.upiAmount ?? 0 : 0), 0);
     const all = list.flatMap((b) => b.lines);
     return {
-      n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: round2(cash), upi: round2(upi),
+      voids: day.length - list.length, n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: round2(cash), upi: round2(upi),
       later: round2(list.filter((b) => b.pay === "later").reduce((s, b) => s + b.total, 0)),
       discounts: round2(list.reduce((s, b) => s + (b.discount ?? 0), 0)),
       priceChanges: all.filter((l) => !l.charge && !l.custom && l.was !== undefined && l.was !== l.unitPrice).length,
@@ -384,14 +397,96 @@ export function Pos({ shop }: { shop: Shop }) {
     // The bill is saved on the device first. If that fails (storage full), nothing is printed, so no bill exists only on paper.
     if (!store.enqueue(bill)) { setMsg("This device is out of storage, so the bill was not made. Free some space and try again."); return; }
     store.remember(bill);
+    const fresh = unsentLines(foodLines);
+    const partial = foodLines.some((l) => (l.sent ?? 0) > 0); // some dishes already went to the kitchen from an open table
+    const sendKot = print !== "guest" && print !== "whatsapp" && (!partial || fresh.length > 0);
+    if (tabId) persistTabs(tabs.filter((x) => x.id !== tabId));
     setMsg("");
     setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)}${print === "whatsapp" ? " · opening WhatsApp…" : " · printing…"}`);
-    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash");
+    clearOrder();
     setSvcOn(type === "dine_in" && cfg.service_pct > 0); setPackOn(type === "takeaway" && cfg.packing > 0);
     refreshLocal();
     if (print === "whatsapp") window.open(waHref(`91${digits}`, whatsappText(bill)), "_blank", "noopener");
-    else setPrinting({ bill, guest: print !== "kot", kot: print !== "guest", copy: false, at: Date.now() });
+    else setPrinting({ bill, kotBill: partial ? { ...bill, lines: fresh } : undefined, guest: print !== "kot", kot: sendKot, copy: false, at: Date.now() });
     void sync();
+  }
+
+  function persistTabs(next: Tab[]) {
+    setTabs(next);
+    saveTabs(next);
+  }
+  /** A kitchen ticket for some dishes only (a table's new orders). It has its own running number, not a bill number. */
+  function ticketOf(ls: PosLine[], tableNo: string, guest: string): PosBill {
+    const sum = round2(ls.reduce((s, l) => s + lineTotal(l), 0));
+    return { key: "kot", billNo: `${counter}-${String(nextKot()).padStart(6, "0")}`, placedAt: new Date().toISOString(), orderType: type, table: tableNo, name: guest, pay: "later", lines: ls, subtotal: sum, tax: 0, total: sum, note: kitchenNote.trim() };
+  }
+  function clearOrder() {
+    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash");
+    setTabId(null); setSplitMode(false); setSplitKeys([]);
+  }
+  /** Keeps the order open on its table. With print, the dishes not sent before go to the kitchen on their own ticket. */
+  function holdTable(print: boolean) {
+    if (!foodLines.length) return;
+    if (!table.trim() && !name.trim()) { setMsg("Add the table number (or the guest's name) so the order can be found again."); return; }
+    const fresh = unsentLines(foodLines);
+    if (print && !fresh.length) { setMsg("Nothing new to send: every dish was already sent to the kitchen."); return; }
+    const saved: Tab = { id: tabId ?? crypto.randomUUID(), table: table.trim(), name: name.trim(), note: kitchenNote.trim(), lines: print ? markAllSent(foodLines) : foodLines, at: new Date().toISOString() };
+    persistTabs([saved, ...tabs.filter((x) => x.id !== saved.id)]);
+    const ticket = print ? ticketOf(fresh, table.trim(), name.trim()) : null;
+    clearOrder();
+    setMsg("");
+    setToast(print ? `Table ${saved.table || saved.name} kept open · sending new dishes to the kitchen…` : `Table ${saved.table || saved.name} kept open`);
+    if (ticket) setPrinting({ bill: ticket, guest: false, kot: true, copy: false, at: Date.now() });
+  }
+  function openTab(t: Tab) {
+    if (lines.length) { setMsg("Finish or keep the order on the bill first, then open the table."); setTabsOpen(false); setSheet(true); return; }
+    setLines(t.lines); setTable(t.table); setName(t.name); setKitchenNote(t.note); setType("dine_in"); setTabId(t.id);
+    setTabsOpen(false); setSheet(true); setMsg("");
+  }
+  /** Adds another open table's dishes to the bill now on screen (two tables become one bill). */
+  function mergeTab(t: Tab) {
+    setLines((ls) => mergeLines(ls, t.lines));
+    if (!table.trim()) setTable(t.table);
+    persistTabs(tabs.filter((x) => x.id !== t.id));
+    setTabsOpen(false); setSheet(true);
+  }
+  function moveTab(t: Tab) {
+    const to = window.prompt("Move this order to table number:", t.table);
+    if (to === null) return;
+    persistTabs(tabs.map((x) => (x.id === t.id ? { ...x, table: to.trim().slice(0, 20) } : x)));
+  }
+  function dropTab(t: Tab) {
+    if (!window.confirm(`Throw away the open order for ${t.table ? `table ${t.table}` : t.name || "this guest"}? Dishes already sent to the kitchen will not be billed.`)) return;
+    persistTabs(tabs.filter((x) => x.id !== t.id));
+  }
+  /** Split the bill: the ticked dishes move to a new open table, which is billed on its own. */
+  function splitOut() {
+    const keys = new Set(splitKeys);
+    const { kept, moved } = splitLines(foodLines, keys);
+    if (!moved.length || !kept.length) { setMsg("Tick some dishes to move, and leave at least one on this bill."); return; }
+    // If this order is an open table, its saved copy shrinks too, so the moved dishes are never on two bills.
+    persistTabs([{ id: crypto.randomUUID(), table: table.trim() ? `${table.trim()}-B` : "", name: name.trim() ? `${name.trim()} (split)` : "Split bill", note: "", lines: moved, at: new Date().toISOString() }, ...tabs.map((x) => (x.id === tabId ? { ...x, lines: kept } : x))]);
+    setLines(kept); setSplitMode(false); setSplitKeys([]); setMsg("");
+    setToast("Moved to a new open order. Open it from Open tables to bill it separately.");
+  }
+
+  /** Cancels a bill that was already made. Needs internet (the PIN is checked online), a reason, and the manager PIN when one is set. */
+  async function doVoid() {
+    if (!voidAsk) return;
+    const a = voidAsk;
+    if (a.reason.trim().length < 3) return setVoidAsk({ ...a, error: "Type the reason (at least 3 letters)." });
+    if (!navigator.onLine) return setVoidAsk({ ...a, error: "No internet. Cancelling a bill is checked online." });
+    setVoidAsk({ ...a, busy: true, error: "" });
+    try {
+      const r = await withTimeout(voidBill({ key: a.bill.key, reason: a.reason.trim(), pin: a.pin }), 12000);
+      if (!r.ok) return setVoidAsk({ ...a, busy: false, error: r.error ?? "Could not cancel." });
+      store.markVoided(a.bill.key, a.reason.trim());
+      refreshLocal();
+      setVoidAsk(null);
+      setToast(`Bill ${a.bill.billNo} cancelled`);
+    } catch {
+      setVoidAsk({ ...a, busy: false, error: "Could not reach the server. Try again." });
+    }
   }
 
   function pickCounter(c: string) {
@@ -432,10 +527,12 @@ export function Pos({ shop }: { shop: Shop }) {
         <ul className="divide-y divide-border">
           {lines.map((l) => (
             <li key={l.key} className="flex items-center gap-2 py-2.5">
+              {splitMode && <input type="checkbox" className="h-6 w-6 shrink-0" checked={splitKeys.includes(l.key)} onChange={(e) => setSplitKeys((k) => (e.target.checked ? [...k, l.key] : k.filter((x) => x !== l.key)))} aria-label={`Move ${l.name} to a new bill`} />}
               <span className="min-w-0 flex-1 text-sm leading-snug">
                 <span className="font-semibold">{l.name}</span>{l.variantName ? ` (${l.variantName})` : ""}
                 {l.addons.map((a) => <span key={a.id} className="block text-xs text-muted">+ {a.name}</span>)}
                 <span className="block text-xs tabular-nums text-muted">{inr(l.unitPrice + l.addons.reduce((s, a) => s + a.price, 0))} each{l.custom ? " · new item" : l.was !== undefined && l.was !== l.unitPrice ? ` · was ${inr(l.was)}` : ""}</span>
+                {(l.sent ?? 0) > 0 && <span className="block text-xs font-semibold text-veg">{(l.sent ?? 0) >= l.qty ? "Sent to kitchen" : `${l.sent} sent to kitchen`}</span>}
                 <button onClick={() => setEditing({ key: l.key, value: String(l.unitPrice) })} className="mt-0.5 min-h-8 text-xs font-semibold text-brand underline">Change price</button>
               </span>
               <button className="h-11 w-11 rounded-full border border-border bg-background text-lg transition active:scale-90" onClick={() => bump(l.key, -1)} aria-label={l.qty === 1 ? `Remove ${l.name}` : `Fewer ${l.name}`}>{l.qty === 1 ? "×" : "−"}</button>
@@ -507,6 +604,17 @@ export function Pos({ shop }: { shop: Shop }) {
           <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9+ ]/g, ""))} inputMode="tel" maxLength={16} placeholder="Guest WhatsApp number (optional, not saved)" aria-label="Guest WhatsApp number" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" />
         </div>
         {msg && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{msg}</p>}
+        {lines.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={() => holdTable(true)} className={`${btn} min-h-12 border border-brand text-brand`}>Send to kitchen, keep table open</button>
+            {splitMode ? (
+              <button onClick={splitOut} disabled={!splitKeys.length} className={`${btn} min-h-12 border border-brand bg-brand/10 text-brand`}>Move ticked dishes to a new bill</button>
+            ) : (
+              <button onClick={() => { setSplitMode(true); setSplitKeys([]); }} disabled={lines.length < 2} className={`${btn} min-h-12 border border-border`}>Split bill</button>
+            )}
+            {splitMode && <button onClick={() => { setSplitMode(false); setSplitKeys([]); }} className="col-span-2 min-h-11 text-sm text-muted underline">Cancel split</button>}
+          </div>
+        )}
         <p className="mt-3 text-xs text-muted">{pay === "later" ? "The bill is saved as not paid. Choose what to print:" : "Payment is taken now. Choose what to print:"}</p>
         <button disabled={!lines.length} onClick={() => makeBill("both")} className={`${btn} mt-1 min-h-14 w-full bg-brand text-base text-brand-foreground`}>
           {lines.length ? `Guest bill + Kitchen bill · Rs ${inr(totals.total)}` : "Add dishes to make a bill"}
@@ -530,6 +638,7 @@ export function Pos({ shop }: { shop: Shop }) {
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/15 text-veg" : "bg-nonveg/15 text-nonveg"}`} role="status">{online ? "Online" : "Offline · bills are saved here"}</span>
           {waiting > 0 && <button onClick={() => void sync()} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">{waiting} waiting to send · Send now</button>}
           <div className="ml-auto flex items-center gap-2">
+            <button onClick={() => setTabsOpen(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Open tables{tabs.length ? ` (${tabs.length})` : ""}</button>
             <button onClick={() => setBillsOpen(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Today: {today.n} bills · Rs {inr(today.total)}</button>
             <PrinterSettings className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold" />
           </div>
@@ -699,6 +808,53 @@ export function Pos({ shop }: { shop: Shop }) {
           </div>
         )}
 
+        {voidAsk && (
+          <div ref={voidBox} role="dialog" aria-modal="true" aria-label="Cancel bill" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="w-full max-w-sm rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <h3 className="display text-2xl">Cancel bill {voidAsk.bill.billNo}?</h3>
+              <p className="mt-1 text-sm text-muted">Rs {inr(voidAsk.bill.total)} · {PAY_LABEL[voidAsk.bill.pay].toLowerCase()}. The sale stays in the records, marked cancelled with the reason. Give the money back by hand.</p>
+              <input autoFocus value={voidAsk.reason} onChange={(e) => setVoidAsk({ ...voidAsk, reason: e.target.value })} maxLength={120} placeholder="Reason, e.g. wrong order" aria-label="Reason" className="mt-3 min-h-12 w-full rounded-xl border border-border bg-background px-4 text-base" />
+              {cfg.has_pin && <input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={voidAsk.pin} onChange={(e) => setVoidAsk({ ...voidAsk, pin: e.target.value.replace(/\D/g, "") })} placeholder="Manager PIN" aria-label="Manager PIN" className="mt-2 min-h-12 w-full rounded-xl border border-border bg-background px-4 text-center text-xl tracking-[0.4em] tabular-nums" />}
+              {voidAsk.error && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{voidAsk.error}</p>}
+              <div className="mt-4 flex gap-2">
+                <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setVoidAsk(null)}>Keep the bill</button>
+                <button disabled={voidAsk.busy} className={`${btn} min-h-12 flex-1 bg-nonveg text-white`} onClick={() => void doVoid()}>{voidAsk.busy ? "Cancelling…" : "Cancel the bill"}</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tabsOpen && (
+          <div ref={tabsBox} role="dialog" aria-modal="true" aria-label="Open tables" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="display text-2xl">Open tables</h3>
+                <button onClick={() => setTabsOpen(false)} className={`${btn} border border-border`}>Done</button>
+              </div>
+              <p className="mt-1 text-xs text-muted">Orders kept open while guests eat. Open one to add dishes or make the bill. Only new dishes go to the kitchen.</p>
+              <ul className="mt-3 min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+                {tabs.map((t) => (
+                  <li key={t.id} className="py-3 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <span>
+                        <b>{t.table ? `Table ${t.table}` : t.name || "Guest"}</b>{t.table && t.name ? ` · ${t.name}` : ""}
+                        <span className="block text-xs text-muted">{t.lines.reduce((n, l) => n + l.qty, 0)} dishes · Rs {inr(t.lines.reduce((s, l) => s + lineTotal(l), 0))} · since {clock.format(new Date(t.at))}</span>
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button className={`${btn} bg-brand px-3 text-brand-foreground`} onClick={() => openTab(t)}>Open</button>
+                      {lines.length > 0 && <button className={`${btn} border border-border px-3`} onClick={() => mergeTab(t)}>Add to current bill</button>}
+                      <button className={`${btn} border border-border px-3`} onClick={() => moveTab(t)}>Change table</button>
+                      <button className={`${btn} px-3 text-nonveg`} onClick={() => dropTab(t)}>Discard</button>
+                    </div>
+                  </li>
+                ))}
+                {!tabs.length && <li className="py-6 text-center text-muted">No open tables.</li>}
+              </ul>
+            </div>
+          </div>
+        )}
+
         {billsOpen && (
           <div ref={billsBox} role="dialog" aria-modal="true" aria-label="Today's bills" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
             <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
@@ -725,7 +881,7 @@ export function Pos({ shop }: { shop: Shop }) {
                   return <p className={`mt-2 rounded-xl px-3 py-2 font-semibold ${diff === 0 ? "bg-veg/10 text-veg" : "bg-nonveg/10 text-nonveg"}`}>Expected Rs {inr(expected)} · counted Rs {inr(Number(cashCounted))} · {diff === 0 ? "matches" : diff > 0 ? `Rs ${inr(diff)} extra` : `Rs ${inr(-diff)} short`}</p>;
                 })()}
                 <ul className="mt-2 grid gap-1 text-xs text-muted">
-                  <li>Bills: {today.n} · UPI Rs {inr(today.upi)} · left to pay Rs {inr(today.later)}</li>
+                  <li>Bills: {today.n} · cancelled: {today.voids} · UPI Rs {inr(today.upi)} · left to pay Rs {inr(today.later)}</li>
                   <li>Discounts given: Rs {inr(today.discounts)} · prices changed: {today.priceChanges} · new items typed in: {today.newItems}</li>
                 </ul>
               </details>
@@ -733,12 +889,13 @@ export function Pos({ shop }: { shop: Shop }) {
                 {recent.slice(0, 40).map((b) => (
                   <li key={b.key} className="flex items-center justify-between gap-2 py-2 text-sm">
                     <span>
-                      <b>{b.billNo}</b> · Rs {inr(b.total)} · {PAY_LABEL[b.pay].toLowerCase()}
-                      <span className="block text-xs text-muted">{clock.format(new Date(b.placedAt))}{queue.some((x) => x.key === b.key) ? " · not sent yet" : " · sent"}</span>
+                      <b className={b.voided ? "line-through" : ""}>{b.billNo}</b> · Rs {inr(b.total)} · {PAY_LABEL[b.pay].toLowerCase()}
+                      <span className="block text-xs text-muted">{clock.format(new Date(b.placedAt))}{b.voided ? ` · CANCELLED: ${b.voided}` : queue.some((x) => x.key === b.key) ? " · not sent yet" : " · sent"}</span>
                     </span>
                     <span className="flex shrink-0 gap-1.5">
                       <button className={`${btn} border border-border px-3`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, guest: true, kot: false, copy: true, at: Date.now() }); }}>Guest bill</button>
                       <button className={`${btn} border border-border px-3`} onClick={() => { setBillsOpen(false); setPrinting({ bill: b, guest: false, kot: true, copy: true, at: Date.now() }); }}>Kitchen</button>
+                      {!b.voided && <button className={`${btn} px-3 text-nonveg`} onClick={() => setVoidAsk({ bill: b, reason: "", pin: "", error: "", busy: false })}>Cancel</button>}
                     </span>
                   </li>
                 ))}
@@ -753,7 +910,7 @@ export function Pos({ shop }: { shop: Shop }) {
       {printing && (
         <div className="hidden print:block">
           {printing.guest && <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} />}
-          {printing.kot && <Kot o={kotOf(printing.bill)} printedAt={printing.at} />}
+          {printing.kot && <Kot o={kotOf(printing.kotBill ?? printing.bill)} printedAt={printing.at} />}
         </div>
       )}
     </>

@@ -77,6 +77,12 @@ export function clearError(key: string) {
   setQueue(getQueue().map((b) => (b.key === key ? { ...b, error: undefined } : b)));
 }
 
+/** A cancelled bill: kept in the list with its reason, and taken off the send queue if it had not reached the server. */
+export function markVoided(key: string, reason: string) {
+  write(K.log, getRecent().map((b) => (b.key === key ? { ...b, voided: reason } : b)));
+  markSent([key]);
+}
+
 /** The last 200 bills made on this device (sent or not), for reprints and the day's totals. */
 export const getRecent = () => read<PosBill[]>(K.log, []);
 export function remember(bill: PosBill) {
