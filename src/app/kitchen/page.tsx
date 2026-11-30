@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/admin/login/actions";
 import { requireStaff } from "@/lib/admin/auth";
+import { parseCounter } from "@/lib/pos-config";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { KitchenBoard } from "./kitchen-board";
 
@@ -9,9 +11,12 @@ export const metadata = { title: "Kitchen", robots: { index: false, follow: fals
 
 async function Gate() {
   const staff = await requireStaff(["owner", "manager", "kitchen"]);
+  // The late-order alert minutes live in a staff-only setting the kitchen role cannot read itself, so the server reads it.
+  const { data: cfg } = await createAdminClient().from("settings").select("value").eq("cafe_id", staff.cafeId).eq("key", "private_counter").maybeSingle();
   const { data } = await (await createClient()).from("items").select("id,name,sold_out,variants:item_variants(id,name,available,sort)").order("name");
   return (
     <KitchenBoard
+      lateMinutes={parseCounter(cfg?.value).late_minutes}
       dishes={(data ?? []).map((d) => ({
         id: d.id as string,
         name: d.name as string,

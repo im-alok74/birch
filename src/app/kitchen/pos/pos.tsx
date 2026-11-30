@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gstSplit } from "@/lib/bill";
-import { billNo, discountAmount, lineTotal, priceBill, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
+import { billNo, discountAmount, lineTotal, priceBill, round2, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
+import { DEFAULT_COUNTER } from "@/lib/pos-config";
+import { waHref } from "@/lib/format";
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
 import { PaperApply } from "@/lib/printer";
@@ -10,11 +12,13 @@ import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Kot, type KotOrder } from "../kot";
 import { PrinterSettings } from "../printer-settings";
 import { syncBills } from "./actions";
+import { verifyManagerPin } from "../../admin/(panel)/counter/actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
 type Item = PosMenu["categories"][number]["items"][number];
 type Printing = { bill: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number };
-type PrintChoice = "both" | "guest" | "kot";
+type PrintChoice = "both" | "guest" | "kot" | "whatsapp";
+const PAY_LABEL = { cash: "CASH", upi: "UPI", split: "CASH + UPI", later: "PAY LATER" } as const;
 
 const inr = (v: number) => v.toFixed(2);
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -39,7 +43,7 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
         {shop.gstin && <p className="bill-small">GSTIN: {shop.gstin}</p>}
         {shop.fssai && <p className="bill-small">FSSAI: {shop.fssai}</p>}
       </header>
-      <p className="bill-title">TAX INVOICE{copy ? " (COPY)" : ""}</p>
+      <p className="bill-title">{b.pay === "later" ? "BILL · PAYMENT PENDING" : "TAX INVOICE"}{copy ? " (COPY)" : ""}</p>
       <div className="bill-meta">
         <span>Bill {b.billNo}</span>
         <span>{when.format(new Date(b.placedAt))}</span>
@@ -69,7 +73,9 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
         {b.tax > 0 && <div><dt>SGST</dt><dd>{inr(sgst)}</dd></div>}
         <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(b.total)}</dd></div>
       </dl>
-      <p className="bill-pay">PAID · {b.pay === "cash" ? "CASH" : "UPI"}</p>
+      <p className="bill-pay">{b.pay === "later" ? "PAY LATER" : `PAID · ${PAY_LABEL[b.pay]}`}</p>
+      {b.pay === "split" && <p className="bill-small">Cash {inr(b.cashAmount ?? 0)} · UPI {inr(b.upiAmount ?? 0)}</p>}
+      {b.cashier && <p className="bill-small">Billed by {b.cashier}</p>}
       <p className="bill-foot">{tax.inclusive ? "Prices include GST. " : ""}Thank you for choosing Birch.<br />Visit again!</p>
     </article>
   );
@@ -78,10 +84,21 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
 function kotOf(b: PosBill): KotOrder {
   return {
     order_no: Number(b.billNo.split("-")[1]) || 0, order_type: b.orderType, placed_at: b.placedAt, guest_name: b.name || null, guest_phone: null, note: b.note?.trim() || null,
-    table_hint: b.table || null, bench: null, delivery_address: null, delivery_km: null, payment_status: "paid", payment_method: "counter",
+    table_hint: b.table || null, bench: null, delivery_address: null, delivery_km: null, payment_status: b.pay === "later" ? "unpaid" : "paid", payment_method: "counter",
     subtotal: b.subtotal, tax: b.tax, delivery_charge: 0, total: b.total, discount: b.discount ?? 0,
-    items: b.lines.map((l) => ({ id: l.key, name: l.name, variant_name: l.variantName, qty: l.qty, unit_price: l.unitPrice, addons: l.addons, note: null })),
+    items: b.lines.filter((l) => !l.charge).map((l) => ({ id: l.key, name: l.name, variant_name: l.variantName, qty: l.qty, unit_price: l.unitPrice, addons: l.addons, note: null })),
   } as KotOrder;
+}
+
+/** The bill as a short WhatsApp message: lines, the money, and how it was paid. */
+function whatsappText(b: PosBill) {
+  const L = [`*Birch Restaurant*`, `Bill ${b.billNo} · ${when.format(new Date(b.placedAt))}`, ""];
+  for (const l of b.lines) L.push(`${l.qty} x ${l.name}${l.variantName ? ` (${l.variantName})` : ""}  Rs ${inr(lineTotal(l))}`);
+  L.push("", `Subtotal Rs ${inr(b.subtotal)}`);
+  if ((b.discount ?? 0) > 0) L.push(`Discount -Rs ${inr(b.discount ?? 0)}`);
+  if (b.tax > 0) L.push(`GST Rs ${inr(b.tax)}`);
+  L.push(`*Total Rs ${inr(b.total)}*`, b.pay === "later" ? "Payment pending" : `Paid (${PAY_LABEL[b.pay].toLowerCase()})`, "", "Thank you for choosing Birch!");
+  return L.join("\n");
 }
 
 export function Pos({ shop }: { shop: Shop }) {
@@ -101,7 +118,16 @@ export function Pos({ shop }: { shop: Shop }) {
   const [type, setType] = useState<"dine_in" | "takeaway">("dine_in");
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
-  const [pay, setPay] = useState<"cash" | "upi">("cash");
+  const [pay, setPay] = useState<"cash" | "upi" | "split" | "later">("cash");
+  const [splitCash, setSplitCash] = useState("");
+  const [svcOn, setSvcOn] = useState(false);
+  const [packOn, setPackOn] = useState(false);
+  const [cashier, setCashier] = useState("");
+  const [phone, setPhone] = useState("");
+  const [pinAsk, setPinAsk] = useState<{ pin: string; error: string; busy: boolean } | null>(null);
+  const [cashCounted, setCashCounted] = useState("");
+  const [floatCash, setFloatCash] = useState("");
+  const [pinOk, setPinOk] = useState(false); // the manager PIN was entered for the discount on this bill
   const [discKind, setDiscKind] = useState<"flat" | "pct">("flat");
   const [discVal, setDiscVal] = useState("");
   const [kitchenNote, setKitchenNote] = useState("");
@@ -117,10 +143,12 @@ export function Pos({ shop }: { shop: Shop }) {
   const billsBox = useRef<HTMLDivElement>(null);
   const editBox = useRef<HTMLDivElement>(null);
   const customBox = useRef<HTMLDivElement>(null);
+  const pinBox = useRef<HTMLDivElement>(null);
   useFocusTrap(pickBox, Boolean(picking), () => setPicking(null));
   useFocusTrap(billsBox, billsOpen, () => setBillsOpen(false));
   useFocusTrap(editBox, Boolean(editing), () => setEditing(null));
   useFocusTrap(customBox, Boolean(custom), () => setCustom(null));
+  useFocusTrap(pinBox, Boolean(pinAsk), () => setPinAsk(null));
 
   const refreshLocal = useCallback(() => {
     setQueue(store.getQueue());
@@ -142,6 +170,7 @@ export function Pos({ shop }: { shop: Shop }) {
     const t = setTimeout(() => {
       setCounter(store.getCounter());
       setMenu(store.getMenu());
+      try { setCashier(localStorage.getItem("birch.pos.cashier") ?? ""); } catch { /* storage blocked */ }
       const at = store.getMenuAt();
       setMenuAt(at);
       setStale(at > 0 && Date.now() - at > 24 * 3600_000);
@@ -211,11 +240,36 @@ export function Pos({ shop }: { shop: Shop }) {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // When the owner's options arrive, switch the service charge on for dine in and the packing charge on for takeaway (the cashier can untick them).
+  const svcPct = menu?.counter?.service_pct ?? 0;
+  const packAmt = menu?.counter?.packing ?? 0;
+  useEffect(() => {
+    const t = setTimeout(() => { setSvcOn(type === "dine_in" && svcPct > 0); setPackOn(type === "takeaway" && packAmt > 0); }, 0);
+    return () => clearTimeout(t);
+    // only when the options change: choosing dine in or takeaway sets them itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [svcPct, packAmt]);
+
   const tax = useMemo<PosTax>(() => menu?.tax ?? { gst_percent: 0 }, [menu]);
-  const subtotalNow = useMemo(() => priceBill(lines, tax).subtotal, [lines, tax]);
+  const cfg = menu?.counter ?? DEFAULT_COUNTER;
+  const foodLines = useMemo(() => lines.filter((l) => !l.charge), [lines]);
+  const subtotalNow = useMemo(() => priceBill(foodLines, tax).subtotal, [foodLines, tax]);
   const discount = useMemo(() => discountAmount(discKind, Number(discVal), subtotalNow), [discKind, discVal, subtotalNow]);
-  const totals = useMemo(() => priceBill(lines, tax, discount), [lines, tax, discount]);
-  const count = lines.reduce((n, l) => n + l.qty, 0);
+  // Service and packing charge are lines of their own (taxed like food, kept off the kitchen ticket). The discount applies to the food only.
+  const chargeLines = useMemo<PosLine[]>(() => {
+    const out: PosLine[] = [];
+    const mk = (key: string, name: string, price: number): PosLine => ({ key, itemId: "", name, variantId: null, variantName: null, unitPrice: price, addons: [], qty: 1, custom: true, charge: true });
+    const svc = svcOn && cfg.service_pct > 0 && foodLines.length ? round2(((subtotalNow - discount) * cfg.service_pct) / 100) : 0;
+    if (svc > 0) out.push(mk("charge|service", `Service charge ${cfg.service_pct}%`, svc));
+    if (packOn && cfg.packing > 0 && foodLines.length) out.push(mk("charge|packing", "Packing charge", cfg.packing));
+    return out;
+  }, [svcOn, packOn, cfg.service_pct, cfg.packing, foodLines.length, subtotalNow, discount]);
+  const billLines = useMemo(() => [...foodLines, ...chargeLines], [foodLines, chargeLines]);
+  const totals = useMemo(() => priceBill(billLines, tax, discount), [billLines, tax, discount]);
+  const discPct = subtotalNow > 0 ? (discount / subtotalNow) * 100 : 0;
+  const overLimit = discount > 0 && discPct > cfg.discount_limit_pct + 0.001;
+  const needPin = overLimit && cfg.has_pin && !pinOk; // above the limit, and a manager PIN exists but has not been entered
+  const count = foodLines.reduce((n, l) => n + l.qty, 0);
   const inBill = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of lines) m.set(l.itemId, (m.get(l.itemId) ?? 0) + l.qty);
@@ -232,7 +286,17 @@ export function Pos({ shop }: { shop: Shop }) {
   const today = useMemo(() => {
     const key = dayKey.format(new Date());
     const list = recent.filter((b) => dayKey.format(new Date(b.placedAt)) === key);
-    return { n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: list.filter((b) => b.pay === "cash").reduce((s, b) => s + b.total, 0), upi: list.filter((b) => b.pay === "upi").reduce((s, b) => s + b.total, 0) };
+    const paid = list.filter((b) => b.pay !== "later");
+    const cash = paid.reduce((s, b) => s + (b.pay === "cash" ? b.total : b.pay === "split" ? b.cashAmount ?? 0 : 0), 0);
+    const upi = paid.reduce((s, b) => s + (b.pay === "upi" ? b.total : b.pay === "split" ? b.upiAmount ?? 0 : 0), 0);
+    const all = list.flatMap((b) => b.lines);
+    return {
+      n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: round2(cash), upi: round2(upi),
+      later: round2(list.filter((b) => b.pay === "later").reduce((s, b) => s + b.total, 0)),
+      discounts: round2(list.reduce((s, b) => s + (b.discount ?? 0), 0)),
+      priceChanges: all.filter((l) => !l.charge && !l.custom && l.was !== undefined && l.was !== l.unitPrice).length,
+      newItems: all.filter((l) => l.custom && !l.charge).length,
+    };
   }, [recent]);
 
   function add(item: Item, variantId: string | null, addonIds: string[], mrp = 0) {
@@ -274,28 +338,59 @@ export function Pos({ shop }: { shop: Shop }) {
     setMsg("");
   }
 
-  /** Saves the sale, then prints what was chosen: the guest bill, the kitchen ticket (KOT), or both. */
+  /** Dine in switches the service charge on, takeaway switches the packing charge on (when the owner has set them). Either can be turned off for one bill. */
+  function chooseType(next: "dine_in" | "takeaway") {
+    setType(next);
+    setSvcOn(next === "dine_in" && cfg.service_pct > 0);
+    setPackOn(next === "takeaway" && cfg.packing > 0);
+  }
+
+  /** The cash part of a split bill, never below 0 or above the total; the rest is UPI. */
+  const cashPart = pay === "split" ? Math.min(Math.max(Number(splitCash) || 0, 0), totals.total) : pay === "cash" ? totals.total : 0;
+  const upiPart = pay === "split" ? round2(totals.total - cashPart) : pay === "upi" ? totals.total : 0;
+
+  async function checkPin() {
+    if (!pinAsk) return;
+    if (!navigator.onLine) return setPinAsk({ ...pinAsk, error: "No internet. A discount above the limit needs the manager PIN, which is checked online." });
+    setPinAsk({ ...pinAsk, busy: true, error: "" });
+    try {
+      const r = await withTimeout(verifyManagerPin(pinAsk.pin), 12000);
+      if (r.ok) { setPinOk(true); setPinAsk(null); setMsg(""); } else setPinAsk({ ...pinAsk, busy: false, error: r.error ?? "Wrong PIN." });
+    } catch {
+      setPinAsk({ ...pinAsk, busy: false, error: "Could not reach the server. Try again." });
+    }
+  }
+
+  /** Saves the sale, then prints what was chosen (guest bill, kitchen ticket, both) or sends the bill on WhatsApp. */
   function makeBill(print: PrintChoice) {
-    if (!lines.length || !counter) return;
-    if (lines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return; }
+    if (!billLines.length || !counter) return;
+    if (billLines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return; }
+    if (needPin) { setPinAsk({ pin: "", error: "", busy: false }); return; }
+    if (pay === "later" && !name.trim() && !table.trim()) { setMsg("For pay later, add the guest's name or the table or room number, so the bill can be found when it is paid."); return; }
+    if (pay === "split" && !(cashPart > 0 && upiPart > 0)) { setMsg("For a split bill, type the cash amount: it must be more than 0 and less than the total."); return; }
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    if (print === "whatsapp" && digits.length !== 10) { setMsg("Type the guest's 10-digit WhatsApp number first."); return; }
     // What the cashier changed from the menu, kept on the order so the owner can see it later.
-    const edits = lines
-      .flatMap((l) => (l.custom ? [`new item ${l.name} Rs ${inr(l.unitPrice)} x${l.qty}`] : l.was !== undefined && l.was !== l.unitPrice ? [`${l.name}${l.variantName ? ` (${l.variantName})` : ""} Rs ${inr(l.was)} to Rs ${inr(l.unitPrice)}`] : []))
-      .concat(discount > 0 ? [`discount Rs ${inr(discount)}`] : [])
+    const edits = billLines
+      .flatMap((l) => (l.charge ? [] : l.custom ? [`new item ${l.name} Rs ${inr(l.unitPrice)} x${l.qty}`] : l.was !== undefined && l.was !== l.unitPrice ? [`${l.name}${l.variantName ? ` (${l.variantName})` : ""} Rs ${inr(l.was)} to Rs ${inr(l.unitPrice)}`] : []))
+      .concat(discount > 0 ? [`discount Rs ${inr(discount)}${overLimit ? (cfg.has_pin ? " (above the limit, manager PIN entered)" : " (above the limit)") : ""}`] : [])
       .join("; ");
     const n = store.nextSeq(counter);
     const bill: PosBill = {
       key: crypto.randomUUID(), billNo: billNo(counter, n), placedAt: new Date().toISOString(), orderType: type, table: type === "dine_in" ? table.trim() : "",
-      name: name.trim(), pay, lines, ...totals, note: kitchenNote.trim(), edits,
+      name: name.trim(), pay, lines: billLines, ...totals, note: kitchenNote.trim(), edits,
+      ...(pay === "split" ? { cashAmount: cashPart, upiAmount: upiPart } : {}), ...(cashier ? { cashier } : {}),
     };
     // The bill is saved on the device first. If that fails (storage full), nothing is printed, so no bill exists only on paper.
     if (!store.enqueue(bill)) { setMsg("This device is out of storage, so the bill was not made. Free some space and try again."); return; }
     store.remember(bill);
     setMsg("");
-    setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)} · printing…`);
-    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote("");
+    setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)}${print === "whatsapp" ? " · opening WhatsApp…" : " · printing…"}`);
+    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash");
+    setSvcOn(type === "dine_in" && cfg.service_pct > 0); setPackOn(type === "takeaway" && cfg.packing > 0);
     refreshLocal();
-    setPrinting({ bill, guest: print !== "kot", kot: print !== "guest", copy: false, at: Date.now() });
+    if (print === "whatsapp") window.open(waHref(`91${digits}`, whatsappText(bill)), "_blank", "noopener");
+    else setPrinting({ bill, guest: print !== "kot", kot: print !== "guest", copy: false, at: Date.now() });
     void sync();
   }
 
@@ -352,10 +447,11 @@ export function Pos({ shop }: { shop: Shop }) {
         </ul>
       </div>
 
-      <div className="border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="max-h-[62dvh] overflow-y-auto border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {lines.length > 0 && (
           <dl className="mb-3 space-y-0.5 text-sm">
             <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{inr(totals.subtotal)}</dd></div>
+            {chargeLines.map((c) => <div key={c.key} className="flex justify-between"><dt className="text-muted">{c.name}</dt><dd className="tabular-nums">{inr(c.unitPrice)}</dd></div>)}
             {totals.discount > 0 && <div className="flex justify-between"><dt className="text-muted">Discount</dt><dd className="tabular-nums">-{inr(totals.discount)}</dd></div>}
             {totals.tax > 0 && <div className="flex justify-between"><dt className="text-muted">GST {tax.gst_percent}%{tax.inclusive ? " (included)" : ""}</dt><dd className="tabular-nums">{inr(totals.tax)}</dd></div>}
             <div className="flex justify-between pt-1 text-xl font-bold"><dt>Total</dt><dd className="tabular-nums">Rs {inr(totals.total)}</dd></div>
@@ -367,22 +463,51 @@ export function Pos({ shop }: { shop: Shop }) {
               <span className="text-sm font-medium">Discount</span>
               <button className={`${seg(discKind === "flat")} px-3`} onClick={() => setDiscKind("flat")} aria-pressed={discKind === "flat"}>Rs</button>
               <button className={`${seg(discKind === "pct")} px-3`} onClick={() => setDiscKind("pct")} aria-pressed={discKind === "pct"}>%</button>
-              <input value={discVal} onChange={(e) => setDiscVal(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0" aria-label="Discount" className="min-h-11 w-24 rounded-xl border border-border bg-background px-3 text-base tabular-nums" />
+              <input value={discVal} onChange={(e) => { setDiscVal(e.target.value.replace(/[^0-9.]/g, "")); setPinOk(false); }} inputMode="decimal" placeholder="0" aria-label="Discount" className="min-h-11 w-24 rounded-xl border border-border bg-background px-3 text-base tabular-nums" />
               {discount > 0 && <span className="text-xs text-muted">= Rs {inr(discount)}</span>}
             </div>
+            {overLimit && (
+              <p className={`rounded-xl px-3 py-2 text-xs font-semibold ${needPin ? "bg-nonveg/10 text-nonveg" : "bg-gold/20"}`}>
+                {needPin ? `More than ${cfg.discount_limit_pct}% off needs the manager PIN. You will be asked when you make the bill.` : cfg.has_pin ? "Manager PIN accepted for this discount." : `This is more than the ${cfg.discount_limit_pct}% limit (no manager PIN is set, so it is only noted on the order).`}
+              </p>
+            )}
+            {(cfg.service_pct > 0 || cfg.packing > 0) && (
+              <div className="flex flex-wrap gap-x-4">
+                {cfg.service_pct > 0 && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={svcOn} onChange={(e) => setSvcOn(e.target.checked)} />Service charge {cfg.service_pct}%</label>}
+                {cfg.packing > 0 && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={packOn} onChange={(e) => setPackOn(e.target.checked)} />Packing Rs {inr(cfg.packing)}</label>}
+              </div>
+            )}
             <textarea value={kitchenNote} onChange={(e) => setKitchenNote(e.target.value)} maxLength={200} rows={2} placeholder="Note for the kitchen (optional), e.g. less spicy" aria-label="Note for the kitchen" className="rounded-xl border border-border bg-background px-3 py-2 text-base" />
           </div>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <button className={seg(type === "dine_in")} onClick={() => setType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>
-          <button className={seg(type === "takeaway")} onClick={() => setType("takeaway")} aria-pressed={type === "takeaway"}>Takeaway</button>
+          <button className={seg(type === "dine_in")} onClick={() => chooseType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>
+          <button className={seg(type === "takeaway")} onClick={() => chooseType("takeaway")} aria-pressed={type === "takeaway"}>Takeaway</button>
           {type === "dine_in" && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no. (optional)" maxLength={20} inputMode="numeric" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" aria-label="Table number" />}
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className={`min-h-11 rounded-xl border border-border bg-background px-3 text-base ${type === "takeaway" ? "col-span-2" : ""}`} aria-label="Guest name" />
           <button className={seg(pay === "cash")} onClick={() => setPay("cash")} aria-pressed={pay === "cash"}>Cash</button>
           <button className={seg(pay === "upi")} onClick={() => setPay("upi")} aria-pressed={pay === "upi"}>UPI</button>
+          <button className={seg(pay === "split")} onClick={() => setPay("split")} aria-pressed={pay === "split"}>Cash + UPI</button>
+          <button className={seg(pay === "later")} onClick={() => setPay("later")} aria-pressed={pay === "later"}>Pay later</button>
+        </div>
+        {pay === "split" && (
+          <div className="mt-2 grid grid-cols-2 items-center gap-2">
+            <input value={splitCash} onChange={(e) => setSplitCash(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="Cash amount" aria-label="Cash amount" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base tabular-nums" />
+            <p className="text-sm tabular-nums">UPI: <b>Rs {inr(upiPart)}</b></p>
+          </div>
+        )}
+        {pay === "later" && <p className="mt-2 rounded-xl bg-gold/20 px-3 py-2 text-xs">Not paid now. Add the guest&apos;s name and table or room above. The bill waits on the kitchen screen under &quot;Served: payment and bill&quot;, where the cashier presses Payment received.</p>}
+        <div className="mt-2 grid gap-2">
+          {cfg.cashiers.length > 0 && (
+            <select value={cashier} onChange={(e) => { setCashier(e.target.value); try { localStorage.setItem("birch.pos.cashier", e.target.value); } catch { /* storage blocked: the choice lasts until the page is closed */ } }} aria-label="Billed by" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base">
+              <option value="">Billed by (optional)</option>
+              {cfg.cashiers.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          )}
+          <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9+ ]/g, ""))} inputMode="tel" maxLength={16} placeholder="Guest WhatsApp number (optional, not saved)" aria-label="Guest WhatsApp number" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" />
         </div>
         {msg && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{msg}</p>}
-        <p className="mt-3 text-xs text-muted">Payment is taken now. Choose what to print:</p>
+        <p className="mt-3 text-xs text-muted">{pay === "later" ? "The bill is saved as not paid. Choose what to print:" : "Payment is taken now. Choose what to print:"}</p>
         <button disabled={!lines.length} onClick={() => makeBill("both")} className={`${btn} mt-1 min-h-14 w-full bg-brand text-base text-brand-foreground`}>
           {lines.length ? `Guest bill + Kitchen bill · Rs ${inr(totals.total)}` : "Add dishes to make a bill"}
         </button>
@@ -390,6 +515,7 @@ export function Pos({ shop }: { shop: Shop }) {
           <button disabled={!lines.length} onClick={() => makeBill("guest")} className={`${btn} min-h-12 border border-brand text-brand`}>Guest bill only</button>
           <button disabled={!lines.length} onClick={() => makeBill("kot")} className={`${btn} min-h-12 border border-brand text-brand`}>Kitchen bill only</button>
         </div>
+        <button disabled={!lines.length} onClick={() => makeBill("whatsapp")} className={`${btn} mt-2 min-h-12 w-full border border-border`}>Save and send the bill on WhatsApp</button>
       </div>
     </>
   );
@@ -558,6 +684,21 @@ export function Pos({ shop }: { shop: Shop }) {
           </div>
         )}
 
+        {pinAsk && (
+          <div ref={pinBox} role="dialog" aria-modal="true" aria-label="Manager PIN" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="w-full max-w-sm rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <h3 className="display text-2xl">Manager PIN</h3>
+              <p className="mt-1 text-sm text-muted">This discount is more than {cfg.discount_limit_pct}% of the food. A manager or the owner types their PIN to allow it.</p>
+              <input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pinAsk.pin} onChange={(e) => setPinAsk({ ...pinAsk, pin: e.target.value.replace(/\D/g, "") })} onKeyDown={(e) => e.key === "Enter" && void checkPin()} aria-label="PIN" className="mt-3 min-h-12 w-full rounded-xl border-2 border-brand bg-background px-4 text-center text-2xl tracking-[0.4em] tabular-nums" />
+              {pinAsk.error && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{pinAsk.error}</p>}
+              <div className="mt-4 flex gap-2">
+                <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setPinAsk(null)}>Cancel</button>
+                <button disabled={pinAsk.busy || pinAsk.pin.length < 4} className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => void checkPin()}>{pinAsk.busy ? "Checking…" : "Allow"}</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {billsOpen && (
           <div ref={billsBox} role="dialog" aria-modal="true" aria-label="Today's bills" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
             <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
@@ -565,16 +706,34 @@ export function Pos({ shop }: { shop: Shop }) {
                 <h3 className="display text-2xl">Bills on this device</h3>
                 <button onClick={() => setBillsOpen(false)} className={`${btn} border border-border`}>Done</button>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
                 <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">Today</dt><dd className="font-bold tabular-nums">Rs {inr(today.total)}</dd></div>
                 <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">Cash</dt><dd className="font-bold tabular-nums">Rs {inr(today.cash)}</dd></div>
                 <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">UPI</dt><dd className="font-bold tabular-nums">Rs {inr(today.upi)}</dd></div>
+                <div className="rounded-xl bg-background p-2"><dt className="text-xs text-muted">Pay later</dt><dd className="font-bold tabular-nums">Rs {inr(today.later)}</dd></div>
               </dl>
+              <details className="mt-2 rounded-xl border border-border p-3 text-sm">
+                <summary className="min-h-8 cursor-pointer font-semibold">Close the day</summary>
+                <p className="mt-2 text-xs text-muted">For the bills made on this device today. Count the cash in the drawer and type it below.</p>
+                <label className="mt-2 grid gap-1"><span className="text-xs font-bold uppercase tracking-wider text-muted">Cash in the drawer now (Rs)</span>
+                  <input value={cashCounted} onChange={(e) => setCashCounted(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base tabular-nums" /></label>
+                <label className="mt-2 grid gap-1"><span className="text-xs font-bold uppercase tracking-wider text-muted">Cash you started the day with (Rs, optional)</span>
+                  <input value={floatCash} onChange={(e) => setFloatCash(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base tabular-nums" /></label>
+                {cashCounted !== "" && (() => {
+                  const expected = round2(today.cash + (Number(floatCash) || 0));
+                  const diff = round2(Number(cashCounted) - expected);
+                  return <p className={`mt-2 rounded-xl px-3 py-2 font-semibold ${diff === 0 ? "bg-veg/10 text-veg" : "bg-nonveg/10 text-nonveg"}`}>Expected Rs {inr(expected)} · counted Rs {inr(Number(cashCounted))} · {diff === 0 ? "matches" : diff > 0 ? `Rs ${inr(diff)} extra` : `Rs ${inr(-diff)} short`}</p>;
+                })()}
+                <ul className="mt-2 grid gap-1 text-xs text-muted">
+                  <li>Bills: {today.n} · UPI Rs {inr(today.upi)} · left to pay Rs {inr(today.later)}</li>
+                  <li>Discounts given: Rs {inr(today.discounts)} · prices changed: {today.priceChanges} · new items typed in: {today.newItems}</li>
+                </ul>
+              </details>
               <ul className="mt-3 min-h-0 flex-1 divide-y divide-border overflow-y-auto">
                 {recent.slice(0, 40).map((b) => (
                   <li key={b.key} className="flex items-center justify-between gap-2 py-2 text-sm">
                     <span>
-                      <b>{b.billNo}</b> · Rs {inr(b.total)} · {b.pay === "cash" ? "Cash" : "UPI"}
+                      <b>{b.billNo}</b> · Rs {inr(b.total)} · {PAY_LABEL[b.pay].toLowerCase()}
                       <span className="block text-xs text-muted">{clock.format(new Date(b.placedAt))}{queue.some((x) => x.key === b.key) ? " · not sent yet" : " · sent"}</span>
                     </span>
                     <span className="flex shrink-0 gap-1.5">

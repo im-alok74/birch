@@ -10,7 +10,10 @@ const bill = z.object({
   orderType: z.enum(["dine_in", "takeaway"]),
   table: z.string().max(20),
   name: z.string().max(60),
-  pay: z.enum(["cash", "upi"]),
+  pay: z.enum(["cash", "upi", "split", "later"]),
+  cashAmount: z.number().min(0).default(0),
+  upiAmount: z.number().min(0).default(0),
+  cashier: z.string().max(30).default(""),
   lines: z
     .array(
       z.object({
@@ -63,6 +66,9 @@ export async function syncBills(input: unknown): Promise<SyncResult[]> {
         table: v.table,
         name: v.name,
         pay: v.pay,
+        cash_amount: v.cashAmount,
+        upi_amount: v.upiAmount,
+        cashier: v.cashier,
         subtotal: v.subtotal,
         discount: v.discount,
         note: v.note,

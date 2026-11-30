@@ -1,8 +1,10 @@
+import type { CounterConfig } from "./pos-config";
 import type { PosTax } from "./pos";
 
 /** The text-only menu the counter billing screen keeps on the device. */
 export type PosMenu = {
   tax: PosTax;
+  counter?: CounterConfig; // older copies saved on a device have none
   categories: {
     id: string;
     name: string;

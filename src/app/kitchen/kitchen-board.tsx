@@ -40,7 +40,23 @@ type Action = "confirm_order" | "serve_order" | "mark_counter_paid" | "set_order
  * A guest's order waits in New until a waiter confirms it. A delivery order is confirmed by "Payment received" after the
  * verification call. Confirming is what prints the kitchen ticket (KOT); the bill can only be printed once payment is received.
  */
-export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: { id: string; name: string; soldOut: boolean; sizes: Size[] }[] }) {
+export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: ReactNode; dishes: { id: string; name: string; soldOut: boolean; sizes: Size[] }[]; lateMinutes?: number }) {
+  // Dishes the cook has ticked as ready, kept on this screen only (a tick is a reminder for the cook, not an order status).
+  const [doneItems, setDoneItems] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { setDoneItems(new Set(JSON.parse(localStorage.getItem("birch.kitchen.done") ?? "[]") as string[])); } catch { /* storage blocked: ticks last until the page is closed */ }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  function toggleDone(id: string) {
+    setDoneItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      try { localStorage.setItem("birch.kitchen.done", JSON.stringify([...next].slice(-400))); } catch { /* storage blocked */ }
+      return next;
+    });
+  }
   const sb = useRef(createClient());
   const [orders, setOrders] = useState<KOrder[] | null>(null);
   const [requests, setRequests] = useState<Request[]>([]);
@@ -460,7 +476,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
     const paid = o.payment_status === "paid";
     const needsMrp = o.items.some((i) => i.price_pending);
     return (
-      <li key={o.id} className={`rounded-2xl bg-surface p-4 shadow-card ${isNew ? "border-2 border-brand" : "border border-border"} ${fresh.has(o.id) ? "kitchen-new" : ""}`}>
+      <li key={o.id} className={`rounded-2xl bg-surface p-4 shadow-card ${age >= lateMinutes ? "border-2 border-nonveg" : isNew ? "border-2 border-brand" : "border border-border"} ${fresh.has(o.id) ? "kitchen-new" : ""}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex items-baseline gap-2">
@@ -473,7 +489,7 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
               {o.guest_phone && <a className="underline" href={`tel:${o.guest_phone}`}>{o.guest_phone}</a>}
             </p>
           </div>
-          <p className="shrink-0 text-right text-2xl font-bold tabular-nums text-muted">{age}<span className="text-sm font-medium"> min</span></p>
+          <p className={`shrink-0 text-right text-2xl font-bold tabular-nums ${age >= lateMinutes ? "text-nonveg" : "text-muted"}`}>{age}<span className="text-sm font-medium"> min</span>{age >= lateMinutes && <span className="block text-xs font-bold uppercase tracking-wide">Late</span>}</p>
         </div>
 
         {isDelivery && o.delivery_address && (
@@ -492,9 +508,12 @@ export function KitchenBoard({ actions, dishes }: { actions: ReactNode; dishes: 
 
         <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
           {o.items.map((i) => (
-            <li key={i.id} className="text-xl leading-snug">
-              <span className="font-bold tabular-nums text-brand">{i.qty} ×</span> {i.name}
-              {i.variant_name && <span className="font-semibold"> ({i.variant_name})</span>}
+            <li key={i.id} className={`text-xl leading-snug ${doneItems.has(i.id) ? "opacity-60" : ""}`}>
+              <button type="button" role="checkbox" aria-checked={doneItems.has(i.id)} aria-label={`Mark ${i.name} ready`} onClick={() => toggleDone(i.id)} className="mr-2 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-brand align-middle text-base font-bold text-brand">{doneItems.has(i.id) ? "✓" : ""}</button>
+              <span className={doneItems.has(i.id) ? "line-through" : ""}>
+                <span className="font-bold tabular-nums text-brand">{i.qty} ×</span> {i.name}
+                {i.variant_name && <span className="font-semibold"> ({i.variant_name})</span>}
+              </span>
               {i.addons.length > 0 && <span className="block text-base text-muted">+ {i.addons.map((a) => a.name).join(", ")}</span>}
               {i.note && <span className="mt-0.5 block rounded bg-gold/20 px-2 py-0.5 text-base font-medium">{i.note}</span>}
               {i.price_pending && (

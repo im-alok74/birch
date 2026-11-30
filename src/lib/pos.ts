@@ -14,6 +14,7 @@ export type PosLine = {
   qty: number;
   custom?: boolean; // typed in by the cashier, not from the menu (a new item, or an MRP drink)
   was?: number; // the menu price, when the cashier changed it
+  charge?: boolean; // a service or packing charge added by the counter, not a dish (kept off the kitchen ticket)
 };
 export type PosTax = { gst_percent: number; inclusive?: boolean };
 
@@ -62,7 +63,10 @@ export type PosBill = {
   orderType: "dine_in" | "takeaway";
   table: string;
   name: string;
-  pay: "cash" | "upi";
+  pay: "cash" | "upi" | "split" | "later"; // split = part cash, part UPI; later = left to pay (a hotel guest, a tab)
+  cashAmount?: number; // for a split bill
+  upiAmount?: number;
+  cashier?: string; // who made the bill, when the owner has listed cashier names
   lines: PosLine[];
   subtotal: number;
   discount?: number; // rupees off the subtotal (bills made before this existed have none)

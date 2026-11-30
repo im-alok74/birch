@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { assertStaff } from "@/lib/admin/auth";
+import { parseCounter } from "@/lib/pos-config";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getMenu } from "@/lib/data/menu";
 import { getSettings } from "@/lib/data/site";
 import type { PosMenu } from "@/lib/pos-menu";
@@ -9,13 +12,21 @@ import type { PosMenu } from "@/lib/pos-menu";
  * response carries an ETag, and the browser keeps its own copy, so the server does almost no work per counter.
  */
 export async function GET(req: Request) {
+  let staff;
   try {
-    await assertStaff(["owner", "manager", "kitchen"]);
+    staff = await assertStaff(["owner", "manager", "kitchen"]);
   } catch {
     return new Response("Sign in as staff", { status: 401 });
   }
-  const [menu, s] = await Promise.all([getMenu(), getSettings()]);
+  // The counter options live in a staff-only setting; the cashier (kitchen role) cannot read it directly, so the server reads it for them.
+  const [menu, s, cfg, pin] = await Promise.all([
+    getMenu(),
+    getSettings(),
+    createAdminClient().from("settings").select("value").eq("cafe_id", staff.cafeId).eq("key", "private_counter").maybeSingle(),
+    (await createClient()).rpc("has_manager_pin"),
+  ]);
   const body: PosMenu = {
+    counter: parseCounter(cfg.data?.value, pin.data === true),
     tax: { gst_percent: s.tax.gst_percent, inclusive: Boolean((s.tax as { inclusive?: boolean }).inclusive) },
     categories: menu
       .map((c) => ({
