@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billNo, financialYear, lineTotal, priceBill, round2, validCounter } from "./pos";
+import { billNo, discountAmount, financialYear, lineTotal, priceBill, round2, validCounter } from "./pos";
 
 const line = (unitPrice: number, qty: number, addons: number[] = []) => ({ unitPrice, qty, addons: addons.map((price, i) => ({ id: String(i), name: "x", price })) });
 
@@ -11,26 +11,49 @@ describe("pos money", () => {
   it("adds GST on top when the menu is exclusive", () => {
     // 260 + 280 + 240 + 270 + 60 + 320 = 1430; 5% = 71.50
     const lines = [line(260, 1), line(280, 1), line(240, 1), line(270, 1), line(60, 1), line(320, 1)];
-    expect(priceBill(lines, { gst_percent: 5 })).toEqual({ subtotal: 1430, tax: 71.5, total: 1501.5 });
+    expect(priceBill(lines, { gst_percent: 5 })).toEqual({ subtotal: 1430, discount: 0, tax: 71.5, total: 1501.5 });
   });
 
   it("rounds GST to the paisa like the database", () => {
-    expect(priceBill([line(99, 1)], { gst_percent: 5 })).toEqual({ subtotal: 99, tax: 4.95, total: 103.95 });
+    expect(priceBill([line(99, 1)], { gst_percent: 5 })).toEqual({ subtotal: 99, discount: 0, tax: 4.95, total: 103.95 });
     expect(priceBill([line(33.3, 1)], { gst_percent: 5 }).tax).toBe(1.67); // 1.665 rounds up
   });
 
   it("keeps the price as the total when GST is inclusive", () => {
     const b = priceBill([line(105, 1)], { gst_percent: 5, inclusive: true });
-    expect(b).toEqual({ subtotal: 105, tax: 5, total: 105 });
+    expect(b).toEqual({ subtotal: 105, discount: 0, tax: 5, total: 105 });
   });
 
   it("handles zero GST", () => {
-    expect(priceBill([line(100, 3)], { gst_percent: 0 })).toEqual({ subtotal: 300, tax: 0, total: 300 });
+    expect(priceBill([line(100, 3)], { gst_percent: 0 })).toEqual({ subtotal: 300, discount: 0, tax: 0, total: 300 });
   });
 
   it("round2 does not drift on common values", () => {
     expect(round2(1.005)).toBe(1.01);
     expect(round2(0.1 + 0.2)).toBe(0.3);
+  });
+});
+
+describe("pos discount", () => {
+  it("takes the discount off before GST", () => {
+    // 1000 - 100 = 900; 5% of 900 = 45
+    expect(priceBill([line(500, 2)], { gst_percent: 5 }, 100)).toEqual({ subtotal: 1000, discount: 100, tax: 45, total: 945 });
+  });
+
+  it("keeps an inclusive total equal to the discounted price", () => {
+    expect(priceBill([line(210, 1)], { gst_percent: 5, inclusive: true }, 10)).toEqual({ subtotal: 210, discount: 10, tax: 9.52, total: 200 });
+  });
+
+  it("never discounts more than the bill", () => {
+    expect(priceBill([line(100, 1)], { gst_percent: 5 }, 500)).toEqual({ subtotal: 100, discount: 100, tax: 0, total: 0 });
+    expect(priceBill([line(100, 1)], { gst_percent: 5 }, -20).discount).toBe(0);
+  });
+
+  it("turns a percentage or a rupee amount into rupees", () => {
+    expect(discountAmount("pct", 10, 450)).toBe(45);
+    expect(discountAmount("flat", 30, 450)).toBe(30);
+    expect(discountAmount("pct", 150, 450)).toBe(450);
+    expect(discountAmount("flat", Number.NaN, 450)).toBe(0);
   });
 });
 

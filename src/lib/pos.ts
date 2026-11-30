@@ -12,6 +12,8 @@ export type PosLine = {
   unitPrice: number; // the dish or size price, without extras
   addons: PosAddon[];
   qty: number;
+  custom?: boolean; // typed in by the cashier, not from the menu (a new item, or an MRP drink)
+  was?: number; // the menu price, when the cashier changed it
 };
 export type PosTax = { gst_percent: number; inclusive?: boolean };
 
@@ -21,12 +23,21 @@ export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 10
 export const lineTotal = (l: Pick<PosLine, "unitPrice" | "addons" | "qty">) =>
   round2((l.unitPrice + l.addons.reduce((s, a) => s + a.price, 0)) * l.qty);
 
-export function priceBill(lines: Pick<PosLine, "unitPrice" | "addons" | "qty">[], tax: PosTax) {
+/** A discount in rupees, from a typed value that is either rupees or a percentage of the subtotal. Never below 0 or above the subtotal. */
+export function discountAmount(kind: "flat" | "pct", value: number, subtotal: number) {
+  const raw = kind === "pct" ? (subtotal * Math.min(Math.max(value, 0), 100)) / 100 : value;
+  return round2(Math.min(Math.max(raw || 0, 0), subtotal));
+}
+
+/** GST is charged on what the guest actually pays for the food, so it is worked out after the discount. */
+export function priceBill(lines: Pick<PosLine, "unitPrice" | "addons" | "qty">[], tax: PosTax, discount = 0) {
   const subtotal = round2(lines.reduce((s, l) => s + lineTotal(l), 0));
+  const disc = Math.min(Math.max(round2(discount), 0), subtotal);
+  const net = round2(subtotal - disc);
   const pct = tax.gst_percent || 0;
-  if (tax.inclusive) return { subtotal, tax: round2(subtotal - subtotal / (1 + pct / 100)), total: subtotal };
-  const t = round2((subtotal * pct) / 100);
-  return { subtotal, tax: t, total: round2(subtotal + t) };
+  if (tax.inclusive) return { subtotal, discount: disc, tax: round2(net - net / (1 + pct / 100)), total: net };
+  const t = round2((net * pct) / 100);
+  return { subtotal, discount: disc, tax: t, total: round2(net + t) };
 }
 
 /** India's financial year runs April to March: "26-27" for 1 Aug 2026. Uses India time whatever the device's clock zone. */
@@ -54,6 +65,9 @@ export type PosBill = {
   pay: "cash" | "upi";
   lines: PosLine[];
   subtotal: number;
+  discount?: number; // rupees off the subtotal (bills made before this existed have none)
   tax: number;
   total: number;
+  note?: string; // for the kitchen, printed on the ticket
+  edits?: string; // what the cashier changed from the menu, kept on the order for the owner
 };

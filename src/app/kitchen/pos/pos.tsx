@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gstSplit } from "@/lib/bill";
-import { billNo, lineTotal, priceBill, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
+import { billNo, discountAmount, lineTotal, priceBill, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
 import { PaperApply } from "@/lib/printer";
@@ -64,6 +64,7 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
       </table>
       <dl className="bill-sums">
         <div><dt>Subtotal</dt><dd>{inr(b.subtotal)}</dd></div>
+        {(b.discount ?? 0) > 0 && <div><dt>Discount</dt><dd>-{inr(b.discount ?? 0)}</dd></div>}
         {b.tax > 0 && <div><dt>CGST</dt><dd>{inr(cgst)}</dd></div>}
         {b.tax > 0 && <div><dt>SGST</dt><dd>{inr(sgst)}</dd></div>}
         <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(b.total)}</dd></div>
@@ -76,9 +77,9 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
 
 function kotOf(b: PosBill): KotOrder {
   return {
-    order_no: Number(b.billNo.split("-")[1]) || 0, order_type: b.orderType, placed_at: b.placedAt, guest_name: b.name || null, guest_phone: null, note: null,
+    order_no: Number(b.billNo.split("-")[1]) || 0, order_type: b.orderType, placed_at: b.placedAt, guest_name: b.name || null, guest_phone: null, note: b.note?.trim() || null,
     table_hint: b.table || null, bench: null, delivery_address: null, delivery_km: null, payment_status: "paid", payment_method: "counter",
-    subtotal: b.subtotal, tax: b.tax, delivery_charge: 0, total: b.total, discount: 0,
+    subtotal: b.subtotal, tax: b.tax, delivery_charge: 0, total: b.total, discount: b.discount ?? 0,
     items: b.lines.map((l) => ({ id: l.key, name: l.name, variant_name: l.variantName, qty: l.qty, unit_price: l.unitPrice, addons: l.addons, note: null })),
   } as KotOrder;
 }
@@ -101,6 +102,11 @@ export function Pos({ shop }: { shop: Shop }) {
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
   const [pay, setPay] = useState<"cash" | "upi">("cash");
+  const [discKind, setDiscKind] = useState<"flat" | "pct">("flat");
+  const [discVal, setDiscVal] = useState("");
+  const [kitchenNote, setKitchenNote] = useState("");
+  const [editing, setEditing] = useState<{ key: string; value: string } | null>(null); // changing one line's price
+  const [custom, setCustom] = useState<{ name: string; price: string; qty: string; veg: boolean; mrp: boolean } | null>(null); // a new item typed in
   const [printing, setPrinting] = useState<Printing | null>(null);
   const [msg, setMsg] = useState("");
   const [toast, setToast] = useState("");
@@ -109,8 +115,12 @@ export function Pos({ shop }: { shop: Shop }) {
   const syncing = useRef(false);
   const pickBox = useRef<HTMLDivElement>(null);
   const billsBox = useRef<HTMLDivElement>(null);
+  const editBox = useRef<HTMLDivElement>(null);
+  const customBox = useRef<HTMLDivElement>(null);
   useFocusTrap(pickBox, Boolean(picking), () => setPicking(null));
   useFocusTrap(billsBox, billsOpen, () => setBillsOpen(false));
+  useFocusTrap(editBox, Boolean(editing), () => setEditing(null));
+  useFocusTrap(customBox, Boolean(custom), () => setCustom(null));
 
   const refreshLocal = useCallback(() => {
     setQueue(store.getQueue());
@@ -202,7 +212,9 @@ export function Pos({ shop }: { shop: Shop }) {
   }, [toast]);
 
   const tax = useMemo<PosTax>(() => menu?.tax ?? { gst_percent: 0 }, [menu]);
-  const totals = useMemo(() => priceBill(lines, tax), [lines, tax]);
+  const subtotalNow = useMemo(() => priceBill(lines, tax).subtotal, [lines, tax]);
+  const discount = useMemo(() => discountAmount(discKind, Number(discVal), subtotalNow), [discKind, discVal, subtotalNow]);
+  const totals = useMemo(() => priceBill(lines, tax, discount), [lines, tax, discount]);
   const count = lines.reduce((n, l) => n + l.qty, 0);
   const inBill = useMemo(() => {
     const m = new Map<string, number>();
@@ -245,21 +257,43 @@ export function Pos({ shop }: { shop: Shop }) {
   };
   const bump = (key: string, d: number) => setLines((ls) => ls.flatMap((l) => (l.key !== key ? [l] : l.qty + d < 1 ? [] : [{ ...l, qty: Math.min(99, l.qty + d) }])));
 
+  /** Changes the price of one line on this bill only (the menu is not touched). The first menu price is remembered for the owner. */
+  function setLinePrice(key: string, price: number) {
+    setLines((ls) => ls.map((l) => (l.key !== key ? l : { ...l, was: l.custom ? undefined : (l.was ?? l.unitPrice), unitPrice: price })));
+    setEditing(null);
+  }
+  /** A dish that is not on the menu (a new item, or a drink sold at its MRP). Printed and saved like any other line. */
+  function addCustom() {
+    if (!custom) return;
+    const price = Number(custom.price);
+    const qty = Math.min(99, Math.max(1, Math.floor(Number(custom.qty) || 1)));
+    const nm = custom.name.trim();
+    if (nm.length < 2 || !(price > 0)) return;
+    setLines((ls) => [...ls, { key: `custom|${crypto.randomUUID()}`, itemId: "", name: custom.mrp ? `${nm} (MRP)` : nm, variantId: null, variantName: null, unitPrice: price, addons: [], qty, custom: true }]);
+    setCustom(null);
+    setMsg("");
+  }
+
   /** Saves the sale, then prints what was chosen: the guest bill, the kitchen ticket (KOT), or both. */
   function makeBill(print: PrintChoice) {
     if (!lines.length || !counter) return;
     if (lines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return; }
+    // What the cashier changed from the menu, kept on the order so the owner can see it later.
+    const edits = lines
+      .flatMap((l) => (l.custom ? [`new item ${l.name} Rs ${inr(l.unitPrice)} x${l.qty}`] : l.was !== undefined && l.was !== l.unitPrice ? [`${l.name}${l.variantName ? ` (${l.variantName})` : ""} Rs ${inr(l.was)} to Rs ${inr(l.unitPrice)}`] : []))
+      .concat(discount > 0 ? [`discount Rs ${inr(discount)}`] : [])
+      .join("; ");
     const n = store.nextSeq(counter);
     const bill: PosBill = {
       key: crypto.randomUUID(), billNo: billNo(counter, n), placedAt: new Date().toISOString(), orderType: type, table: type === "dine_in" ? table.trim() : "",
-      name: name.trim(), pay, lines, ...totals,
+      name: name.trim(), pay, lines, ...totals, note: kitchenNote.trim(), edits,
     };
     // The bill is saved on the device first. If that fails (storage full), nothing is printed, so no bill exists only on paper.
     if (!store.enqueue(bill)) { setMsg("This device is out of storage, so the bill was not made. Free some space and try again."); return; }
     store.remember(bill);
     setMsg("");
     setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)} · printing…`);
-    setLines([]); setTable(""); setName(""); setSheet(false);
+    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote("");
     refreshLocal();
     setPrinting({ bill, guest: print !== "kot", kot: print !== "guest", copy: false, at: Date.now() });
     void sync();
@@ -293,7 +327,7 @@ export function Pos({ shop }: { shop: Shop }) {
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="display text-2xl">Bill</h2>
         <div className="flex items-center gap-2">
-          {lines.length > 0 && <button onClick={() => setLines([])} className="min-h-11 px-2 text-sm text-muted underline">Clear</button>}
+          {lines.length > 0 && <button onClick={() => { setLines([]); setDiscVal(""); setKitchenNote(""); }} className="min-h-11 px-2 text-sm text-muted underline">Clear</button>}
           <button onClick={() => setSheet(false)} className={`${btn} border border-border lg:hidden`}>Back to menu</button>
         </div>
       </div>
@@ -306,7 +340,8 @@ export function Pos({ shop }: { shop: Shop }) {
               <span className="min-w-0 flex-1 text-sm leading-snug">
                 <span className="font-semibold">{l.name}</span>{l.variantName ? ` (${l.variantName})` : ""}
                 {l.addons.map((a) => <span key={a.id} className="block text-xs text-muted">+ {a.name}</span>)}
-                <span className="block text-xs tabular-nums text-muted">{inr(l.unitPrice + l.addons.reduce((s, a) => s + a.price, 0))} each</span>
+                <span className="block text-xs tabular-nums text-muted">{inr(l.unitPrice + l.addons.reduce((s, a) => s + a.price, 0))} each{l.custom ? " · new item" : l.was !== undefined && l.was !== l.unitPrice ? ` · was ${inr(l.was)}` : ""}</span>
+                <button onClick={() => setEditing({ key: l.key, value: String(l.unitPrice) })} className="mt-0.5 min-h-8 text-xs font-semibold text-brand underline">Change price</button>
               </span>
               <button className="h-11 w-11 rounded-full border border-border bg-background text-lg transition active:scale-90" onClick={() => bump(l.key, -1)} aria-label={l.qty === 1 ? `Remove ${l.name}` : `Fewer ${l.name}`}>{l.qty === 1 ? "×" : "−"}</button>
               <b className="w-7 text-center text-base tabular-nums">{l.qty}</b>
@@ -321,9 +356,22 @@ export function Pos({ shop }: { shop: Shop }) {
         {lines.length > 0 && (
           <dl className="mb-3 space-y-0.5 text-sm">
             <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{inr(totals.subtotal)}</dd></div>
+            {totals.discount > 0 && <div className="flex justify-between"><dt className="text-muted">Discount</dt><dd className="tabular-nums">-{inr(totals.discount)}</dd></div>}
             {totals.tax > 0 && <div className="flex justify-between"><dt className="text-muted">GST {tax.gst_percent}%{tax.inclusive ? " (included)" : ""}</dt><dd className="tabular-nums">{inr(totals.tax)}</dd></div>}
             <div className="flex justify-between pt-1 text-xl font-bold"><dt>Total</dt><dd className="tabular-nums">Rs {inr(totals.total)}</dd></div>
           </dl>
+        )}
+        {lines.length > 0 && (
+          <div className="mb-3 grid gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">Discount</span>
+              <button className={`${seg(discKind === "flat")} px-3`} onClick={() => setDiscKind("flat")} aria-pressed={discKind === "flat"}>Rs</button>
+              <button className={`${seg(discKind === "pct")} px-3`} onClick={() => setDiscKind("pct")} aria-pressed={discKind === "pct"}>%</button>
+              <input value={discVal} onChange={(e) => setDiscVal(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0" aria-label="Discount" className="min-h-11 w-24 rounded-xl border border-border bg-background px-3 text-base tabular-nums" />
+              {discount > 0 && <span className="text-xs text-muted">= Rs {inr(discount)}</span>}
+            </div>
+            <textarea value={kitchenNote} onChange={(e) => setKitchenNote(e.target.value)} maxLength={200} rows={2} placeholder="Note for the kitchen (optional), e.g. less spicy" aria-label="Note for the kitchen" className="rounded-xl border border-border bg-background px-3 py-2 text-base" />
+          </div>
         )}
         <div className="grid grid-cols-2 gap-2">
           <button className={seg(type === "dine_in")} onClick={() => setType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>
@@ -381,7 +429,10 @@ export function Pos({ shop }: { shop: Shop }) {
           <div className="flex min-h-0 flex-1">
             <section className="flex min-w-0 flex-1 flex-col" aria-label="Menu">
               <div className="space-y-2 border-b border-border bg-surface px-3 py-2">
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a dish" className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base" aria-label="Search a dish" />
+                <div className="flex gap-2">
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a dish" className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-base" aria-label="Search a dish" />
+                  <button onClick={() => setCustom({ name: "", price: "", qty: "1", veg: true, mrp: false })} className={`${btn} shrink-0 border border-brand text-brand`}>+ New item</button>
+                </div>
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {[{ id: "all", name: "All" }, ...menu.categories].map((c) => (
                     <button key={c.id} onClick={() => setCat(c.id)} className={`${seg(cat === c.id)} shrink-0`}>{c.name}</button>
@@ -464,6 +515,44 @@ export function Pos({ shop }: { shop: Shop }) {
               <div className="mt-5 flex gap-2">
                 <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setPicking(null)}>Cancel</button>
                 <button disabled={isMrp(picking.item) && !(Number(picking.mrp) > 0)} className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => add(picking.item, picking.variantId || null, picking.addonIds, isMrp(picking.item) ? Number(picking.mrp) : 0)}>Add to bill</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {editing && (
+          <div ref={editBox} role="dialog" aria-modal="true" aria-label="Change price" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="w-full max-w-sm rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <h3 className="display text-2xl">Change price</h3>
+              <p className="mt-1 text-sm text-muted">Only for this bill. The menu price stays the same, and the change is recorded on the order.</p>
+              <label className="mt-3 grid gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">New price (Rs, for one)</span>
+                <input autoFocus inputMode="decimal" value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value.replace(/[^0-9.]/g, "") })} className="min-h-12 rounded-xl border-2 border-brand bg-background px-4 text-lg tabular-nums" />
+              </label>
+              <div className="mt-4 flex gap-2">
+                <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setEditing(null)}>Cancel</button>
+                <button disabled={!(Number(editing.value) > 0)} className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => setLinePrice(editing.key, Number(editing.value))}>Save price</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {custom && (
+          <div ref={customBox} role="dialog" aria-modal="true" aria-label="Add a new item" className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center">
+            <div className="w-full max-w-sm rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+              <h3 className="display text-2xl">New item</h3>
+              <p className="mt-1 text-sm text-muted">For something that is not on the menu, or a drink sold at its MRP. It is added to this bill only.</p>
+              <div className="mt-3 grid gap-3">
+                <input autoFocus value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} maxLength={100} placeholder="Item name" aria-label="Item name" className="min-h-12 rounded-xl border border-border bg-background px-4 text-base" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={custom.price} onChange={(e) => setCustom({ ...custom, price: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder="Price (Rs)" aria-label="Price" className="min-h-12 rounded-xl border border-border bg-background px-4 text-base tabular-nums" />
+                  <input value={custom.qty} onChange={(e) => setCustom({ ...custom, qty: e.target.value.replace(/[^0-9]/g, "") })} inputMode="numeric" placeholder="Qty" aria-label="Quantity" className="min-h-12 rounded-xl border border-border bg-background px-4 text-base tabular-nums" />
+                </div>
+                <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={custom.mrp} onChange={(e) => setCustom({ ...custom, mrp: e.target.checked })} />MRP item (price from the pack)</label>
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button className={`${btn} min-h-12 flex-1 border border-border`} onClick={() => setCustom(null)}>Cancel</button>
+                <button disabled={custom.name.trim().length < 2 || !(Number(custom.price) > 0)} className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={addCustom}>Add to bill</button>
               </div>
             </div>
           </div>
