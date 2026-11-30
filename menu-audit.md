@@ -76,7 +76,7 @@ The database also has a **Small (4 pcs)** size that is not on the menu, and the 
 ## D. In the database but not on the printed menu (63)
 
 Shown (33): Paneer Achari Tikka, Paneer Pahadi Kabab, Peshawari Paneer Tikka, Mushroom Tikka, Veg Sheek Kabab, Chicken Black Pepper, Honey Chilly Chicken, Murgh Achari Tikka, Murgh Peshawari Kabab, Peri Peri Fries, Veg Cutlets, Garlic Bread, Masala Corn, Veg Cheese Loaded Fries, Chicken Cutlets, Loaded Fries Chicken, Cheese Loaded Fries Chicken, Dynamite Shrimp, Clear Soup Chicken, BBQ Paneer Salad, Paneer Sizzler, Veg Sizzler, Grilled Chicken Sizzler, and the 10 Breakfast items.
-Hidden (30): already hidden from guests (Korean Crispy Fried Chicken, Dragon Chicken, 10 salads, 12 sizzlers and rice bowls, and others).
+Hidden (30): already hidden from guests (7 non-veg starters such as Korean Crispy Fried Chicken and Dragon Chicken, 2 quick bites, 9 salads, 12 sizzlers and rice bowls).
 
 ## E. Matches (161)
 
@@ -92,3 +92,7 @@ Hot Beverages (9), Alternate Drinks (4), Mocktails (11), Shakes (8), all Main Co
 
 The 37 price/name fixes, the 37 missing items and the pizza Small-size removal are applied to the live database (migration 0036). A copy of the old items and sizes is in the database schema `backup` (`items_20261201`, `item_variants_20261201`).
 Re-check after the change: all 235 printed items now match the database by name, price and sizes. The database has 298 items (268 shown); the 63 items that are not on the printed menu were left as they were.
+
+## Extras hidden on 2026-12-01
+
+All 63 items that are not on the printed menu are now hidden (not deleted). Guests, the website and the counter billing screen no longer show them. To bring one back, turn off "Hidden" for it in Admin > Menu.
