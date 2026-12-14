@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { requireStaff } from "@/lib/admin/auth";
 import { getCompany } from "@/lib/data/company";
-import { cgstSgst, rupeesInWords, stateOf, type PricedQuote } from "@/lib/gst";
+import { cgstSgst, qtyUnit, rupeesInWords, stateOf, type PricedQuote } from "@/lib/gst";
 import { createClient } from "@/lib/supabase/server";
 import { DocHead } from "../../doc-head";
 import { DocTools } from "../../doc-tools";
@@ -72,7 +72,7 @@ async function Quote({ params }: { params: Promise<{ id: string }> }) {
                 <td>{i + 1}</td>
                 <td>{l.description}</td>
                 <td className="wide">{l.sac ?? ""}</td>
-                <td className="r">{Number(l.qty)}{l.unit ? ` ${l.unit}` : ""}</td>
+                <td className="r">{qtyUnit(Number(l.qty), l.unit)}</td>
                 <td className="r">{m(l.rate)}</td>
                 <td className="r wide">{l.discount_pct ? `${Number(l.discount_pct)}%` : ""}</td>
                 <td className="r">{Number(l.gst_percent)}%</td>

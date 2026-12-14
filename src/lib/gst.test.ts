@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cgstSgst, changeDue, gstinError, gstinValid, priceQuote, roomGstPercent, rupeesInWords, settlementError, stateOf } from "./gst";
+import { cgstSgst, changeDue, gstinError, gstinValid, priceQuote, qtyUnit, roomGstPercent, rupeesInWords, settlementError, stateOf } from "./gst";
 
 describe("gstinValid", () => {
   it("accepts real GSTINs, in any case", () => {
@@ -71,5 +71,16 @@ describe("rupeesInWords", () => {
     expect(rupeesInWords(146312.5)).toBe("Rupees One Lakh Forty Six Thousand Three Hundred Twelve and Fifty Paise Only");
     expect(rupeesInWords(12500000)).toBe("Rupees One Crore Twenty Five Lakh Only");
     expect(rupeesInWords(0)).toBe("Rupees Zero Only");
+  });
+});
+
+describe("qtyUnit", () => {
+  it("makes plain units plural", () => {
+    expect(qtyUnit(4, "night")).toBe("4 nights");
+    expect(qtyUnit(250, "plate")).toBe("250 plates");
+    expect(qtyUnit(1, "day")).toBe("1 day");
+    expect(qtyUnit(1, "lot")).toBe("1 lot");
+    expect(qtyUnit(3, "lot")).toBe("3 lot");
+    expect(qtyUnit(2, "")).toBe("2");
   });
 });

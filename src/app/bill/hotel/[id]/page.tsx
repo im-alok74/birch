@@ -41,7 +41,8 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
       </div>
     );
   const charges = ((ch ?? []) as unknown as Charge[]).filter((x) => !x.voided_reason).map((x) => ({ ...x, qty: Number(x.qty), rate: Number(x.rate), gst_percent: Number(x.gst_percent), amount: Number(x.amount), tax: Number(x.tax) }));
-  const taxed = charges.filter((x) => x.kind !== "food");
+  // Room rent first, then the services, whatever order they were added in (the room line is written at check-out).
+  const taxed = charges.filter((x) => x.kind !== "food").sort((a, b) => Number(b.kind === "room") - Number(a.kind === "room"));
   const food = charges.filter((x) => x.kind === "food");
   const taxable = round2(taxed.reduce((a, x) => a + x.amount, 0));
   const tax = round2(taxed.reduce((a, x) => a + x.tax, 0));
