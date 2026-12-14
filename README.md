@@ -38,6 +38,14 @@ Website, QR table ordering, kitchen screen and admin panel for Birch, Jaipur. Ne
 - Admin, **Hotel and banquet**: see requests, call the guest, press **Confirm**, **Checked out** or **Cancel**; see how many rooms are booked tonight; handle banquet enquiries (I called them, Booked, Close). Payment is at the hotel (cash or UPI), never on the website.
 - Banquet: a guest sends the event, date, number of guests and phone; you call them back with a quote.
 
+**Billing: settle, front desk, GST invoices, quotations (owner and manager; settling also for the kitchen role).**
+- **Settle a bill.** On the kitchen screen, **Payment received** opens the settle sheet: Cash, UPI, Card, Split (any mix), or **To room** for a hotel guest (the bill goes on the guest's room bill and is paid at check-out). It works pressed offline too (except To room, which needs the live room list). Optional **Company GST invoice**: name, GSTIN (checked, including its check digit) and address print as "Billed to" on the bill. The counter screen has the same company option, and records cash and UPI for split bills. An owner or manager can add company details to a bill after payment from the bill page.
+- **Front desk** (Admin, Billing, Front desk): every room at a glance, check-in (walk-in or from a booking request), add charges to a room (laundry, extra bed, with GST 0, 5, 18 or 40%), take advances and refunds, edit the company details and a room discount, and check out. Check-out adds the room nights, refuses to close a bill that is not fully paid, and numbers the hotel tax invoice `BH/26-27/000001`. The invoice prints on A4 (company guests) or on the 80 mm roll. Room GST follows the rule from 22 September 2025: 5% up to Rs 7,500 a room a night, 18% above, set in the `rooms` setting (`gst_percent`, `gst_percent_high`, `gst_slab_limit`). Restaurant bills sent to a room keep their own restaurant invoice and are not taxed again on the hotel invoice. Rooms and their usual prices: Front desk, Rooms and rates (seeded as 101 to 115 at Rs 2,500; rename them).
+- **Day close and GST** (Admin, Billing): one day's money by cash, UPI, card and bank, restaurant and hotel side by side, cash expected in the drawer, unpaid and cancelled bills; type the counted cash to close the day; print the day summary on the receipt printer. **Download CSV** gives the month's GST register (every restaurant and hotel invoice, B2B with GSTIN or B2C, taxable value, CGST, SGST) for the accountant's GSTR-1.
+- **Quotations** (Admin, Billing): client and company with GSTIN, lines with SAC, quantity, unit, rate, discount and GST per line (ready-made lines for rooms, hall rent and buffet plates), live totals, numbered `BIRCH/QT/2026/001` on save, status (draft, sent, accepted, declined), A4 print or Save as PDF with the bank details and terms, and a WhatsApp summary. Company name, GSTIN, bank, UPI, default terms and validity: Admin, Day close and GST, Company and bank (owner).
+- **For the accountant to confirm:** SAC codes (996311 rooms, 996331 restaurant, 997212 hall rent, 996334 event catering are suggestions), the rates on service charges and banquet lines, and the separate invoice series (restaurant `BR/`, counter `BR/<year>/A-…`, hotel `BH/`).
+- **Printing:** see [docs/printing.md](docs/printing.md) for how KOTs, bills and invoices print and why browser kiosk printing was kept.
+
 **Free plans (Vercel and Supabase).** The app is built to stay small: public pages are cached, so guests cost no database calls; lists are paged on the server; the dashboard is one query; the kitchen uses Realtime with a slow fallback poll that stops while the screen is off; a guest's order tracker polls only their own order; photos come from Cloudinary, not from Vercel or Supabase, and there is no video on the site. Things to watch:
 - Supabase Free: 500 MB database, and a project that gets no traffic for a week is paused (a daily restaurant will not hit this). There are no automatic backups on Free, so download Orders and Customers as CSV regularly, or move to Pro.
 - Vercel Hobby is for personal, non-commercial use under Vercel's terms. A restaurant taking orders is commercial, so Vercel Pro is the compliant choice. The code runs the same on either.
@@ -64,7 +72,7 @@ cp .env.example .env.local   # then fill in the values
 npm run dev
 ```
 
-Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (also run in CI).
+Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (also run in CI). Database checks: `scripts/db-test.sh` applies every migration to an empty Postgres 16 and runs `supabase/tests/billing.sql` (also run in CI).
 
 ## Environment variables
 

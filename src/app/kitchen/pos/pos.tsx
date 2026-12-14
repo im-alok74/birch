@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gstSplit } from "@/lib/bill";
+import { gstinError } from "@/lib/gst";
 import { billNo, discountAmount, lineTotal, priceBill, round2, validCounter, type PosBill, type PosLine, type PosTax } from "@/lib/pos";
 import { DEFAULT_COUNTER } from "@/lib/pos-config";
 import { waHref } from "@/lib/format";
@@ -51,6 +52,13 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
         <span>{b.orderType === "dine_in" ? (b.table ? `Table ${b.table}` : "Dine in") : "Takeaway"}</span>
         {b.name && <span>{b.name}</span>}
       </div>
+      {b.buyer?.name && (
+        <div className="bill-small bill-addr">
+          <p><b>Billed to:</b> {b.buyer.name}</p>
+          {b.buyer.gstin && <p>GSTIN: {b.buyer.gstin}</p>}
+          {b.buyer.address && <p>{b.buyer.address}</p>}
+        </div>
+      )}
       <table className="bill-items">
         <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
         <tbody>
@@ -124,6 +132,7 @@ export function Pos({ shop }: { shop: Shop }) {
   const [svcOn, setSvcOn] = useState(false);
   const [packOn, setPackOn] = useState(false);
   const [cashier, setCashier] = useState("");
+  const [buyer, setBuyer] = useState<{ open: boolean; name: string; gstin: string; address: string }>({ open: false, name: "", gstin: "", address: "" });
   const [phone, setPhone] = useState("");
   const [pinAsk, setPinAsk] = useState<{ pin: string; error: string; busy: boolean } | null>(null);
   const [cashCounted, setCashCounted] = useState("");
@@ -381,6 +390,11 @@ export function Pos({ shop }: { shop: Shop }) {
     if (needPin) { setPinAsk({ pin: "", error: "", busy: false }); return; }
     if (pay === "later" && !name.trim() && !table.trim()) { setMsg("For pay later, add the guest's name or the table or room number, so the bill can be found when it is paid."); return; }
     if (pay === "split" && !(cashPart > 0 && upiPart > 0)) { setMsg("For a split bill, type the cash amount: it must be more than 0 and less than the total."); return; }
+    if (buyer.open && (buyer.gstin.trim() || buyer.name.trim())) {
+      const gErr = gstinError(buyer.gstin);
+      if (gErr) { setMsg(gErr); return; }
+      if (buyer.name.trim().length < 2) { setMsg("Enter the company name for the GST invoice."); return; }
+    }
     const digits = phone.replace(/\D/g, "").slice(-10);
     if (print === "whatsapp" && digits.length !== 10) { setMsg("Type the guest's 10-digit WhatsApp number first."); return; }
     // What the cashier changed from the menu, kept on the order so the owner can see it later.
@@ -393,6 +407,7 @@ export function Pos({ shop }: { shop: Shop }) {
       key: crypto.randomUUID(), billNo: billNo(counter, n), placedAt: new Date().toISOString(), orderType: type, table: type === "dine_in" ? table.trim() : "",
       name: name.trim(), pay, lines: billLines, ...totals, note: kitchenNote.trim(), edits,
       ...(pay === "split" ? { cashAmount: cashPart, upiAmount: upiPart } : {}), ...(cashier ? { cashier } : {}),
+      ...(buyer.open && buyer.name.trim() ? { buyer: { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } } : {}),
     };
     // The bill is saved on the device first. If that fails (storage full), nothing is printed, so no bill exists only on paper.
     if (!store.enqueue(bill)) { setMsg("This device is out of storage, so the bill was not made. Free some space and try again."); return; }
@@ -421,7 +436,7 @@ export function Pos({ shop }: { shop: Shop }) {
     return { key: "kot", billNo: `${counter}-${String(nextKot()).padStart(6, "0")}`, placedAt: new Date().toISOString(), orderType: type, table: tableNo, name: guest, pay: "later", lines: ls, subtotal: sum, tax: 0, total: sum, note: kitchenNote.trim() };
   }
   function clearOrder() {
-    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash");
+    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash"); setBuyer({ open: false, name: "", gstin: "", address: "" });
     setTabId(null); setSplitMode(false); setSplitKeys([]);
   }
   /** Keeps the order open on its table. With print, the dishes not sent before go to the kitchen on their own ticket. */
@@ -595,6 +610,18 @@ export function Pos({ shop }: { shop: Shop }) {
         )}
         {pay === "later" && <p className="mt-2 rounded-xl bg-gold/20 px-3 py-2 text-xs">Not paid now. Add the guest&apos;s name and table or room above. The bill waits on the kitchen screen under &quot;Served: payment and bill&quot;, where the cashier presses Payment received.</p>}
         <div className="mt-2 grid gap-2">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={buyer.open} onChange={(e) => setBuyer({ ...buyer, open: e.target.checked })} className="h-5 w-5" />
+            Company GST invoice
+          </label>
+          {buyer.open && (
+            <>
+              <input value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} maxLength={100} placeholder="Company name" aria-label="Company name" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" />
+              <input value={buyer.gstin} onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })} maxLength={15} placeholder="GSTIN" aria-label="Company GSTIN" className="min-h-11 rounded-xl border border-border bg-background px-3 font-mono text-base uppercase" />
+              {buyer.gstin.length === 15 && <span className={`text-xs ${gstinError(buyer.gstin) ? "text-nonveg" : "text-veg"}`}>{gstinError(buyer.gstin) ?? "GSTIN looks right."}</span>}
+              <input value={buyer.address} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} maxLength={200} placeholder="Company address (optional)" aria-label="Company address" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" />
+            </>
+          )}
           {cfg.cashiers.length > 0 && (
             <select value={cashier} onChange={(e) => { setCashier(e.target.value); try { localStorage.setItem("birch.pos.cashier", e.target.value); } catch { /* storage blocked: the choice lasts until the page is closed */ } }} aria-label="Billed by" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base">
               <option value="">Billed by (optional)</option>

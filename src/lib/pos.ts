@@ -76,4 +76,5 @@ export type PosBill = {
   total: number;
   note?: string; // for the kitchen, printed on the ticket
   edits?: string; // what the cashier changed from the menu, kept on the order for the owner
+  buyer?: { name: string; gstin: string; address: string }; // a company GST (B2B) invoice
 };

@@ -5,9 +5,11 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/admin/auth";
 import { billText, gstSplit, lineAmount, whatsappBillHref, type BillItem, type BillOrder } from "@/lib/bill";
 import { getSettings } from "@/lib/data/site";
+import { rupeesInWords, stateOf } from "@/lib/gst";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
 import { BillPrintButton } from "./print-button";
+import { BuyerForm } from "./buyer-form";
 
 export const metadata = { title: "Bill", robots: { index: false, follow: false } };
 
@@ -17,18 +19,20 @@ const TYPE = { dine_in: "Dine in", takeaway: "Takeaway", delivery: "Delivery" } 
 
 type Row = Omit<BillOrder, "place" | "items"> & {
   table_hint: string | null; benches: { label: string } | null; order_items: BillItem[];
+  paid_cash: number | string; paid_upi: number | string; paid_card: number | string; paid_room: number | string;
+  buyer_name: string | null; buyer_gstin: string | null; buyer_address: string | null; stay: { room: { number: string } | null } | null;
 };
 
 async function Bill({ params }: { params: Promise<{ id: string }> }) {
   // Waiters and managers collect payment and print the bill, so every staff role may open it.
-  await requireStaff(["owner", "manager", "kitchen"]);
+  const staff = await requireStaff(["owner", "manager", "kitchen"]);
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
   const [{ data }, s] = await Promise.all([
     (await createClient())
       .from("orders")
-      .select("order_no,invoice_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,benches(label),order_items(name,variant_name,qty,unit_price,addons)")
+      .select("order_no,invoice_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,paid_cash,paid_upi,paid_card,paid_room,buyer_name,buyer_gstin,buyer_address,stay:hotel_stays(room:hotel_rooms(number)),benches(label),order_items(name,variant_name,qty,unit_price,addons)")
       .eq("id", id)
       .maybeSingle(),
     getSettings(),
@@ -56,6 +60,14 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
   };
   const wa = whatsappBillHref(o.guest_phone, billText(o, shop));
   const { cgst, sgst } = gstSplit(o.tax);
+  // How it was paid, as printed under the total.
+  const paidBy = [
+    Number(row.paid_cash) > 0 && `Cash ${inr(row.paid_cash)}`,
+    Number(row.paid_upi) > 0 && `UPI ${inr(row.paid_upi)}`,
+    Number(row.paid_card) > 0 && `Card ${inr(row.paid_card)}`,
+    Number(row.paid_room) > 0 && `Charged to Room ${row.stay?.room?.number ?? ""}`.trim(),
+  ].filter(Boolean).join(" · ");
+  const shopState = stateOf(shop.gstin);
 
   return (
     <>
@@ -70,6 +82,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
           <BillPrintButton />
         </div>
       </div>
+      {staff.role !== "kitchen" && <BuyerForm id={id} name={row.buyer_name ?? ""} gstin={row.buyer_gstin ?? ""} address={row.buyer_address ?? ""} />}
 
       <article className="bill">
         <header className="bill-head">
@@ -79,6 +92,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
           {shop.phone && <p className="bill-small">Ph: {shop.phone}</p>}
           {shop.gstin && <p className="bill-small">GSTIN: {shop.gstin}</p>}
           {shop.fssai && <p className="bill-small">FSSAI: {shop.fssai}</p>}
+          {s.legal.entity && <p className="bill-small">{s.legal.entity}</p>}
         </header>
 
         <p className="bill-title">TAX INVOICE</p>
@@ -90,6 +104,14 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
           {o.guest_phone && <span>{o.guest_phone}</span>}
         </div>
         {o.order_type === "delivery" && o.delivery_address && <p className="bill-small bill-addr">Deliver to: {o.delivery_address}</p>}
+        {row.buyer_name && (
+          <div className="bill-small bill-addr">
+            <p><b>Billed to:</b> {row.buyer_name}</p>
+            {row.buyer_gstin && <p>GSTIN: {row.buyer_gstin}{stateOf(row.buyer_gstin) ? ` · ${stateOf(row.buyer_gstin)}` : ""}</p>}
+            {row.buyer_address && <p>{row.buyer_address}</p>}
+          </div>
+        )}
+        <p className="bill-small bill-addr">Restaurant service · SAC 996331{shopState ? ` · Place of supply: ${shopState}` : ""}</p>
 
         <table className="bill-items">
           <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
@@ -116,7 +138,9 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
           {Number(o.delivery_charge) > 0 && <div><dt>Delivery</dt><dd>{inr(o.delivery_charge)}</dd></div>}
           <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(o.total)}</dd></div>
         </dl>
-        <p className="bill-pay">{o.payment_status === "paid" ? "PAID" : "PAYMENT DUE"}</p>
+        <p className="bill-small">{rupeesInWords(Number(o.total))}</p>
+        <p className="bill-pay">{Number(row.paid_room) > 0 ? "CHARGED TO ROOM" : o.payment_status === "paid" ? "PAID" : "PAYMENT DUE"}</p>
+        {paidBy && <p className="bill-small" style={{ textAlign: "center" }}>{paidBy}</p>}
         <p className="bill-foot">Thank you for choosing Birch.<br />Visit again!</p>
       </article>
     </>

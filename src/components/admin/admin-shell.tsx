@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from "react";
-import { BagIcon, FlameIcon, GridIcon, KeyIcon, ListIcon, LogoutIcon, PaletteIcon, PlusCircleIcon, QrIcon, ReceiptIcon, ScooterIcon, TagIcon, UsersIcon, UtensilsIcon } from "@/components/icons";
+import { BagIcon, BedIcon, FlameIcon, GridIcon, KeyIcon, ListIcon, LogoutIcon, PaletteIcon, PlusCircleIcon, QrIcon, ReceiptIcon, ScooterIcon, TagIcon, UsersIcon, UtensilsIcon } from "@/components/icons";
 import { Wordmark } from "@/components/wordmark";
 
-const ICONS = { grid: GridIcon, receipt: ReceiptIcon, flame: FlameIcon, utensils: UtensilsIcon, tag: TagIcon, plus: PlusCircleIcon, scooter: ScooterIcon, qr: QrIcon, palette: PaletteIcon, users: UsersIcon, list: ListIcon, key: KeyIcon, bag: BagIcon } satisfies Record<string, ComponentType<SVGProps<SVGSVGElement>>>;
+const ICONS = { grid: GridIcon, receipt: ReceiptIcon, flame: FlameIcon, utensils: UtensilsIcon, tag: TagIcon, plus: PlusCircleIcon, scooter: ScooterIcon, qr: QrIcon, palette: PaletteIcon, users: UsersIcon, list: ListIcon, key: KeyIcon, bag: BagIcon, bed: BedIcon } satisfies Record<string, ComponentType<SVGProps<SVGSVGElement>>>;
 export type IconName = keyof typeof ICONS;
 export type NavGroup = { title: string; links: { href: string; label: string; icon: IconName }[] };
 
@@ -15,8 +15,11 @@ const roleLabel: Record<string, string> = { owner: "Owner", manager: "Manager", 
 export function AdminShell({ email, role, groups, signOut, children }: { email: string; role: string; groups: NavGroup[]; signOut: () => Promise<void>; children: ReactNode }) {
   const path = usePathname();
   const flat = groups.flatMap((g) => g.links);
-  // "/admin" matches only itself; every other link also matches its sub-pages.
-  const active = (href: string) => (href === "/admin" ? path === href : path === href || path.startsWith(href + "/"));
+  // "/admin" matches only itself; every other link also matches its sub-pages. When two links match (Hotel and banquet,
+  // and Front desk under it), only the more specific one is marked.
+  const matches = (href: string) => (href === "/admin" ? path === href : path === href || path.startsWith(href + "/"));
+  const best = flat.filter((l) => matches(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const active = (href: string) => href === best;
   const pills = useRef<HTMLElement>(null);
   // Keep the current page's pill in view on phones, where the row scrolls sideways.
   useEffect(() => {

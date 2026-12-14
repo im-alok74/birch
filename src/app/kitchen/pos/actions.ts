@@ -32,6 +32,7 @@ const bill = z.object({
   discount: z.number().min(0).default(0),
   note: z.string().max(200).default(""),
   edits: z.string().max(400).default(""),
+  buyer: z.object({ name: z.string().max(100), gstin: z.string().max(15), address: z.string().max(200) }).optional(),
   tax: z.number().min(0),
   total: z.number(),
 });
@@ -74,6 +75,9 @@ export async function syncBills(input: unknown): Promise<SyncResult[]> {
         discount: v.discount,
         note: v.note,
         edits: v.edits,
+        buyer_name: v.buyer?.name ?? "",
+        buyer_gstin: v.buyer?.gstin ?? "",
+        buyer_address: v.buyer?.address ?? "",
         tax: v.tax,
         total: v.total,
         lines: v.lines.map((l) => ({ item_id: l.itemId, name: l.name, variant_name: l.variantName, unit_price: l.unitPrice, qty: l.qty, addons: l.addons })),
