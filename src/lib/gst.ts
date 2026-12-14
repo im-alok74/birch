@@ -123,6 +123,14 @@ export const QUOTE_PRESETS: { label: string; line: Omit<QuoteLine, "qty" | "rate
   { label: "DJ and sound", line: { description: "DJ and sound", sac: "", unit: "event", gst_percent: 18 } },
 ];
 
+/** "4 nights", "250 plates", "1 day": the quantity with its unit, made plural when the unit is a plain word. */
+export function qtyUnit(qty: number, unit?: string | null) {
+  const u = (unit ?? "").trim();
+  if (!u) return String(qty);
+  const plural = qty !== 1 && /^[a-z]+$/i.test(u) && !/s$/i.test(u) && !["lot", "kg", "ltr", "pax"].includes(u.toLowerCase());
+  return `${qty} ${plural ? `${u}s` : u}`;
+}
+
 /** The money lines of a quotation as plain text, for WhatsApp. */
 export function quoteText(q: { number: string; client_name: string; subject?: string | null; event_date?: string | null; valid_until?: string | null } & PricedQuote, shop: { name: string; phone: string }) {
   const m = (n: number) => `Rs ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -130,7 +138,7 @@ export function quoteText(q: { number: string; client_name: string; subject?: st
   if (q.subject) L.push(q.subject);
   if (q.event_date) L.push(`Date: ${q.event_date}`);
   L.push("");
-  for (const l of q.lines) L.push(`${l.description}: ${l.qty}${l.unit ? ` ${l.unit}` : ""} x ${m(l.rate)}${l.discount_pct ? ` less ${l.discount_pct}%` : ""} = ${m(l.amount)}`);
+  for (const l of q.lines) L.push(`${l.description}: ${qtyUnit(l.qty, l.unit)} x ${m(l.rate)}${l.discount_pct ? ` less ${l.discount_pct}%` : ""} = ${m(l.amount)}`);
   L.push("", `Taxable: ${m(q.taxable)}`);
   for (const b of q.tax_breakup) if (b.tax > 0) L.push(`GST ${b.gst_percent}%: ${m(b.tax)}`);
   L.push(`*Total: ${m(q.total)}*`);
