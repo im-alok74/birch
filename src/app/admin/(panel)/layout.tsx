@@ -25,6 +25,7 @@ function groupsFor(role: Role): NavGroup[] {
     groups.push(
       { title: "Menu", links: [{ href: "/admin/menu", label: "Menu and photos", icon: "utensils" }, { href: "/admin/categories", label: "Categories", icon: "tag" }, { href: "/admin/addons", label: "Add-ons", icon: "plus" }] },
       { title: "Operations", links: [{ href: "/admin/delivery", label: "Delivery", icon: "scooter" }, { href: "/admin/counter", label: "Counter and billing", icon: "list" }, { href: "/admin/tables", label: "Tables and QR", icon: "qr" }, { href: "/admin/hotel", label: "Hotel and banquet", icon: "key" }] },
+      { title: "Billing", links: [{ href: "/admin/hotel/desk", label: "Front desk (rooms)", icon: "bed" }, { href: "/admin/billing", label: "Day close and GST", icon: "receipt" }, { href: "/admin/quotations", label: "Quotations", icon: "list" }] },
       { title: "Website", links: [{ href: "/admin/design", label: "Design", icon: "palette" }] },
     );
   }

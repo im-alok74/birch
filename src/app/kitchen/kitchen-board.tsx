@@ -5,6 +5,7 @@ import { setSizeAvailable, setSoldOut } from "./actions";
 import { Wordmark } from "@/components/wordmark";
 import { Kot } from "./kot";
 import { PrinterSettings } from "./printer-settings";
+import { SettleSheet, type SettleArgs } from "./settle-sheet";
 import { PaperApply } from "@/lib/printer";
 import * as offlineStore from "@/lib/kitchen-offline";
 import { FULL_EVERY_MS, isOnScreen, latestChange, mergeOrders, OVERLAP_MS, WINDOW_MS } from "@/lib/kitchen-merge";
@@ -33,7 +34,7 @@ const placeLabel = (o: KOrder) => o.bench?.label ?? (o.table_hint ? `Table ${o.t
 const requestPlace = (r: Request) => r.bench?.label ?? (r.table_hint ? `Table ${r.table_hint}` : "A table");
 const minutesAgo = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 
-type Action = "confirm_order" | "serve_order" | "mark_counter_paid" | "set_order_status";
+type Action = "confirm_order" | "serve_order" | "mark_counter_paid" | "settle_order" | "set_order_status";
 
 /**
  * The kitchen screen, kept to two things: orders that have come in (New) and orders the kitchen is working on (Confirmed).
@@ -92,6 +93,7 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
   const seenReq = useRef<Set<string> | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [settling, setSettling] = useState<KOrder | null>(null);
   // MRP drinks (Diet Coke): the price typed for each unpriced order line, and the lines being saved.
   const [mrp, setMrp] = useState<Record<string, string>>({});
   const [mrpBusy, setMrpBusy] = useState<Set<string>>(new Set());
@@ -362,15 +364,15 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
   }
 
   /** What the screen shows right after a press made offline, until the server confirms it. null removes the order. */
-  function applyLocal(o: KOrder, fn: Action, args: Record<string, string | boolean>): KOrder | null {
+  function applyLocal(o: KOrder, fn: Action, args: SettleArgs): KOrder | null {
     if (fn === "confirm_order") return { ...o, status: "preparing", confirmed_at: new Date().toISOString(), payment_status: args.p_paid ? "paid" : o.payment_status };
     if (fn === "serve_order") return { ...o, status: "served" };
-    if (fn === "mark_counter_paid") return { ...o, payment_status: "paid" };
+    if (fn === "mark_counter_paid" || fn === "settle_order") return { ...o, payment_status: "paid" };
     if (fn === "set_order_status" && args.p_status === "cancelled") return null;
     return o;
   }
 
-  async function run(id: string, fn: Action, args: Record<string, string | boolean>) {
+  async function run(id: string, fn: Action, args: SettleArgs) {
     // One action per order at a time, so a double tap cannot skip a step.
     if (inflight.current.has(id)) return;
     inflight.current.add(id);
@@ -457,8 +459,9 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
       Cancel
     </button>
   );
+  // Opens the settle sheet: cash, UPI, card, split, or send to a hotel room, with optional company GST details.
   const paymentButton = (o: KOrder, pending: boolean) => (
-    <button disabled={pending} onClick={() => run(o.id, "mark_counter_paid", {})} className={`${small} !border-veg font-semibold text-veg`}>
+    <button disabled={pending} onClick={() => setSettling(o)} className={`${small} !border-veg font-semibold text-veg`}>
       Payment received {formatMoney(o.total)}
     </button>
   );
@@ -686,6 +689,17 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
           </div>
         )}
 
+        {settling && (
+          <SettleSheet
+            order={{ id: settling.id, order_no: settling.order_no, total: Number(settling.total), place: placeLabel(settling) }}
+            onClose={() => setSettling(null)}
+            onSettle={(args) => {
+              const id = settling.id;
+              setSettling(null);
+              void run(id, "settle_order", args);
+            }}
+          />
+        )}
         {soldPanel && (
           <div ref={soldDialog} role="dialog" aria-modal="true" aria-label="Sold out dishes" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center">
             <div className="flex max-h-[85svh] w-full max-w-lg flex-col rounded-t-3xl bg-background p-5 sm:rounded-3xl">

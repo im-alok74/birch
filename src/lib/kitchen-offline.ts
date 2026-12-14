@@ -23,7 +23,7 @@ export type Snapshot<O, R> = { orders: O[]; requests: R[]; at: number };
 export const readSnap = <O, R>() => read<Snapshot<O, R> | null>(K.snap, null);
 export const writeSnap = <O, R>(orders: O[], requests: R[]) => write(K.snap, { orders, requests, at: Date.now() });
 
-export type Queued = { qid: string; id: string; fn: string; args: Record<string, string | boolean>; printed: boolean };
+export type Queued = { qid: string; id: string; fn: string; args: Record<string, string | number | boolean>; printed: boolean };
 export const getOutbox = () => read<Queued[]>(K.outbox, []);
 export function enqueue(a: Omit<Queued, "qid">) {
   write(K.outbox, [...getOutbox(), { ...a, qid: crypto.randomUUID() }]);
