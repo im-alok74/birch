@@ -1,4 +1,5 @@
 "use client";
+import { BackButton } from "@/components/back-button";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -152,7 +153,10 @@ export function OrderTracker({ id }: { id: string }) {
   return (
     <main className={shell}>
       <div className="flex items-center justify-between">
-        <Link href="/" aria-label="Birch home" className="text-3xl leading-none"><Wordmark /></Link>
+        <div className="flex items-center gap-2">
+          <BackButton fallback="/menu" compact />
+          <Link href="/" aria-label="Birch home" className="text-3xl leading-none"><Wordmark /></Link>
+        </div>
         <p className="text-sm text-muted">{order.order_type === "dine_in" ? (order.bench_label ?? "Dine in") : orderTypeLabel[order.order_type]}</p>
       </div>
 

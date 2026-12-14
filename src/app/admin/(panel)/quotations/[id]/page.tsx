@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireStaff } from "@/lib/admin/auth";
@@ -33,7 +32,6 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   }
   return (
     <>
-      <Link href="/admin/quotations" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Quotations</Link>
       <h1 className="display text-4xl">{meta ? `Quotation ${meta.number}` : "New quotation"}</h1>
       <QuoteEditor initial={form} status={meta?.status ?? null} number={meta?.number ?? ""} shop={{ name: "Birch", phone: company.phone }} />
     </>

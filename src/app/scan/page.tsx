@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/wordmark";
 import { markDineIn } from "@/lib/bench";
@@ -30,6 +31,7 @@ export default function Scan() {
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center px-4 py-10 text-center">
+      <BackButton fallback="/" compact className="fixed left-4 top-4" />
       <div className="flex justify-center"><Wordmark className="text-7xl" /></div>
       <p className="mt-1 text-xs font-semibold uppercase tracking-[0.3em] text-gold-text">Rooms · Restaurant · Banquet</p>
       <h1 className="display mt-6 text-4xl">Welcome. How can we help?</h1>

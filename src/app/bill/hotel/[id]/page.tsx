@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/back-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -55,7 +56,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <DocTools target="doc">
-        <Link href={`/admin/hotel/desk/${id}`} className="mr-auto inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Back to the guest</Link>
+        <BackButton fallback={`/admin/hotel/desk/${id}`} className="mr-auto" />
       </DocTools>
       <article id="doc" className="doc" data-paper="a4">
         <DocHead c={c} />
