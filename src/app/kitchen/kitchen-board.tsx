@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { setSizeAvailable, setSoldOut } from "./actions";
+import { BackButton } from "@/components/back-button";
 import { Wordmark } from "@/components/wordmark";
 import { Kot } from "./kot";
 import { PrinterSettings } from "./printer-settings";
@@ -117,6 +118,15 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
     });
   }, []);
 
+  // Sends one button press. "Payment received" uses settle_order (cash, UPI, card, split or room). If the database does not
+  // have it yet (the billing update, migration 0040, not run), the order is still marked paid the old way, so the kitchen
+  // is never stuck; only the payment mode is not recorded.
+  const callAction = useCallback(async (fn: Action, id: string, args: SettleArgs) => {
+    const res = await sb.current.rpc(fn, { p_id: id, ...args });
+    if (fn === "settle_order" && res.error?.code === "PGRST202") return sb.current.rpc("mark_counter_paid", { p_id: id });
+    return res;
+  }, []);
+
   // Button presses made while offline are sent first, oldest first. A press the server refuses (for example the order moved on
   // already) is dropped; a press that fails for lack of connection stays queued.
   const flush = useCallback(async () => {
@@ -124,7 +134,7 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
     flushing.current = true;
     try {
       for (const a of offlineStore.getOutbox()) {
-        const { error: e } = await sb.current.rpc(a.fn, { p_id: a.id, ...a.args });
+        const { error: e } = await callAction(a.fn as Action, a.id, a.args as SettleArgs);
         if (e && !e.code) break;
         offlineStore.dequeue(a.qid);
         if (a.fn === "confirm_order" && a.printed) await sb.current.rpc("claim_kot_print", { p_id: a.id });
@@ -133,7 +143,7 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
       flushing.current = false;
       setPendingCount(offlineStore.getOutbox().length);
     }
-  }, []);
+  }, [callAction]);
 
   // "Did anything change?" asked in a few bytes: the time of the latest order change and the ids of open table requests. A quiet
   // minute then costs almost nothing, instead of re-downloading every order (the free Supabase plan allows 5 GB a month).
@@ -337,7 +347,14 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
     if (!printing) return;
     const done = () => setPrinting(null);
     window.addEventListener("afterprint", done, { once: true });
+    // Some browsers never report the end of printing (a cancelled dialog, a tablet's share sheet). Without this the
+    // next tickets would wait forever, so after 45 seconds the queue moves on.
+    const stuck = setTimeout(done, 45_000);
     window.print();
+    return () => {
+      clearTimeout(stuck);
+      window.removeEventListener("afterprint", done);
+    };
   }, [printing]);
 
   function toggleAutoPrint() {
@@ -381,7 +398,7 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
     try {
       await flush(); // earlier offline presses go first, so the steps stay in order
       let e: { code?: string; message: string } | null = null;
-      if (navigator.onLine) ({ error: e } = await sb.current.rpc(fn, { p_id: id, ...args }));
+      if (navigator.onLine) ({ error: e } = await callAction(fn, id, args));
       // No connection (the browser says so, or the request never got an answer): keep the press on this device and show its result now.
       if (!navigator.onLine || (e && !e.code)) {
         const o = (orders ?? []).find((x) => x.id === id);
@@ -595,6 +612,7 @@ export function KitchenBoard({ actions, dishes, lateMinutes = 20 }: { actions: R
         <header className="sticky top-0 z-30 border-b border-white/10 bg-espresso px-4 py-2.5 text-[#fbf6ef]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
+              <BackButton fallback="/admin" tone="dark" compact />
               <Wordmark className="text-4xl !text-gold" />
               <h1 className="display text-2xl">Kitchen</h1>
               <span className={`inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-1 text-sm ${offline ? "text-[#ffb3b3]" : "text-[#e4eadf]"}`} role="status">

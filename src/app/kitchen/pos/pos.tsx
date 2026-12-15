@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gstSplit } from "@/lib/bill";
 import { gstinError } from "@/lib/gst";
@@ -660,7 +660,7 @@ export function Pos({ shop }: { shop: Shop }) {
       <PaperApply />
       <div className="flex h-dvh flex-col bg-background print:hidden">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-2">
-          <Link href="/kitchen" className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Kitchen</Link>
+          <BackButton fallback="/kitchen" />
           <b className="rounded-lg bg-brand px-2.5 py-1 text-sm text-brand-foreground">Counter {counter}</b>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/15 text-veg" : "bg-nonveg/15 text-nonveg"}`} role="status">{online ? "Online" : "Offline · bills are saved here"}</span>
           {waiting > 0 && <button onClick={() => void sync()} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">{waiting} waiting to send · Send now</button>}

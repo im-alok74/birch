@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -33,7 +33,7 @@ async function Quote({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <DocTools target="doc">
-        <Link href={`/admin/quotations/${id}`} className="mr-auto inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Back to the quotation</Link>
+        <BackButton fallback={`/admin/quotations/${id}`} className="mr-auto" />
       </DocTools>
       <article id="doc" className="doc" data-paper="a4">
         <DocHead c={c} />

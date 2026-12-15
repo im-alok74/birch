@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireStaff } from "@/lib/admin/auth";
@@ -24,7 +24,7 @@ async function Summary({ params }: { params: Promise<{ day: string }> }) {
   return (
     <>
       <div className="mx-auto flex max-w-md items-center justify-between gap-2 p-4 print:hidden">
-        <Link href={`/admin/billing?day=${day}`} className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Day close</Link>
+        <BackButton fallback={`/admin/billing?day=${day}`} />
         <BillPrintButton />
       </div>
       <article className="bill">

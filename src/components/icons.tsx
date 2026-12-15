@@ -75,3 +75,6 @@ export const BedIcon = (p: SVGProps<SVGSVGElement>) => (
 export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
 );
+export const BackIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+);

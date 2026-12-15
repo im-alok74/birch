@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/back-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -23,20 +24,21 @@ type Row = Omit<BillOrder, "place" | "items"> & {
   buyer_name: string | null; buyer_gstin: string | null; buyer_address: string | null; stay: { room: { number: string } | null } | null;
 };
 
+const BASE_COLS = "order_no,invoice_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,benches(label),order_items(name,variant_name,qty,unit_price,addons)";
+const PAYMENT_COLS = "paid_cash,paid_upi,paid_card,paid_room,buyer_name,buyer_gstin,buyer_address,stay:hotel_stays(room:hotel_rooms(number))";
+
 async function Bill({ params }: { params: Promise<{ id: string }> }) {
   // Waiters and managers collect payment and print the bill, so every staff role may open it.
   const staff = await requireStaff(["owner", "manager", "kitchen"]);
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
-  const [{ data }, s] = await Promise.all([
-    (await createClient())
-      .from("orders")
-      .select("order_no,invoice_no,placed_at,order_type,guest_name,guest_phone,delivery_address,table_hint,subtotal,discount,tax,delivery_charge,total,payment_status,paid_cash,paid_upi,paid_card,paid_room,buyer_name,buyer_gstin,buyer_address,stay:hotel_stays(room:hotel_rooms(number)),benches(label),order_items(name,variant_name,qty,unit_price,addons)")
-      .eq("id", id)
-      .maybeSingle(),
-    getSettings(),
-  ]);
+  const db = await createClient();
+  const read = (cols: string) => db.from("orders").select(cols).eq("id", id).maybeSingle();
+  const [first, s] = await Promise.all([read(`${BASE_COLS},${PAYMENT_COLS}`), getSettings()]);
+  // Until the billing update (migration 0040) is on the database, the payment and buyer columns do not exist yet. The bill
+  // still prints then, without the "Paid by" line, instead of showing "not found".
+  const { data } = first.error?.code === "42703" || first.error?.code === "PGRST200" ? await read(BASE_COLS) : first;
   if (!data) notFound();
   const row = data as unknown as Row;
   // The bill is printed after payment, never before: payment is taken offline (UPI QR or cash) and marked in the kitchen screen.
@@ -72,7 +74,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <div className="mx-auto flex max-w-md flex-wrap items-center justify-between gap-2 p-4 print:hidden">
-        <Link href="/kitchen" className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Back to the kitchen</Link>
+        <BackButton fallback="/kitchen" />
         <div className="flex flex-wrap gap-2">
           {wa ? (
             <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full bg-[#1f7a4d] px-5 text-sm font-semibold text-white">Send bill on WhatsApp</a>

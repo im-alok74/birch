@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { card } from "@/components/admin/ui";
@@ -32,7 +31,6 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <Link href="/admin/hotel/desk" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Front desk</Link>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="display text-4xl">Room {s.room.number} · {s.guest_name}</h1>

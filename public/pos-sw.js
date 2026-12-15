@@ -5,6 +5,14 @@
 const CACHE = "birch-pos-v3";
 const PAGES = ["/kitchen/pos", "/kitchen"];
 
+// Every deploy brings new script files, and the old ones are never asked for again. Keep the newest few hundred so the
+// cache cannot grow without end on a phone or the kitchen tablet. Saved pages (not under /_next/static) are kept.
+const MAX_STATIC = 400;
+async function trim(c) {
+  const files = (await c.keys()).filter((r) => new URL(r.url).pathname.startsWith("/_next/static/"));
+  for (const r of files.slice(0, Math.max(0, files.length - MAX_STATIC))) await c.delete(r);
+}
+
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))])));
 
@@ -20,6 +28,7 @@ self.addEventListener("message", (e) => {
           if (r.ok && !r.redirected) await c.put(u, r);
         } catch {}
       }
+      await trim(c);
     }),
   );
 });
@@ -53,7 +62,7 @@ self.addEventListener("fetch", (e) => {
   if (!isStatic && !isPage) return;
   if (isStatic) {
     // Files with a hash in the name never change: cache first.
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return r; })));
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy).then(() => trim(c))); } return r; })));
     return;
   }
   // The page: fresh from the network when there is one, the saved copy when there is not.

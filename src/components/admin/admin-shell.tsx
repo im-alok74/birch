@@ -3,11 +3,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { BagIcon, BedIcon, FlameIcon, GridIcon, KeyIcon, ListIcon, LogoutIcon, PaletteIcon, PlusCircleIcon, QrIcon, ReceiptIcon, ScooterIcon, TagIcon, UsersIcon, UtensilsIcon } from "@/components/icons";
+import { AutoBackButton } from "@/components/back-button";
 import { Wordmark } from "@/components/wordmark";
 
 const ICONS = { grid: GridIcon, receipt: ReceiptIcon, flame: FlameIcon, utensils: UtensilsIcon, tag: TagIcon, plus: PlusCircleIcon, scooter: ScooterIcon, qr: QrIcon, palette: PaletteIcon, users: UsersIcon, list: ListIcon, key: KeyIcon, bag: BagIcon, bed: BedIcon } satisfies Record<string, ComponentType<SVGProps<SVGSVGElement>>>;
 export type IconName = keyof typeof ICONS;
 export type NavGroup = { title: string; links: { href: string; label: string; icon: IconName }[] };
+
+// Where the back button goes when the app was opened straight on a page, where that is not simply the page one level up.
+const BACK_TO = { "/admin/hotel/rooms": "/admin/hotel/desk" };
 
 const roleLabel: Record<string, string> = { owner: "Owner", manager: "Manager", kitchen: "Kitchen" };
 
@@ -71,7 +75,10 @@ export function AdminShell({ email, role, groups, signOut, children }: { email: 
       <div className="min-w-0 flex-1">
         <header className="bg-espresso text-[#fbf6ef] lg:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <Link href="/admin" aria-label="Admin home" className="inline-flex min-h-11 items-center text-3xl leading-none"><Wordmark className="!text-gold" /></Link>
+            <div className="flex min-w-0 items-center gap-2">
+              <AutoBackButton tone="dark" compact fallbacks={BACK_TO} />
+              <Link href="/admin" aria-label="Admin home" className="inline-flex min-h-11 items-center text-3xl leading-none"><Wordmark className="!text-gold" /></Link>
+            </div>
             <div className="flex items-center gap-3">
               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gold">{roleLabel[role] ?? role}</span>
               <form action={signOut}>
@@ -91,7 +98,10 @@ export function AdminShell({ email, role, groups, signOut, children }: { email: 
             ))}
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 lg:px-8 lg:pt-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 lg:px-8 lg:pt-8">
+          <AutoBackButton fallbacks={BACK_TO} className="mb-4 hidden lg:inline-flex" />
+          {children}
+        </main>
       </div>
     </div>
   );

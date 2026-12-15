@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import QRCode from "qrcode";
@@ -18,7 +18,7 @@ async function Sheet({ searchParams }: { searchParams: Promise<{ single?: string
     return (
       <>
         <div className="flex items-center justify-between p-4 print:hidden">
-          <Link href="/admin/tables" className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Back to tables</Link>
+          <BackButton fallback="/admin/tables" />
           <PrintButton />
         </div>
         <div className="mx-auto flex max-w-md flex-col items-center p-8 text-center text-black print:h-[14cm] print:justify-center">
@@ -37,7 +37,7 @@ async function Sheet({ searchParams }: { searchParams: Promise<{ single?: string
     <>
       <div className="flex items-center justify-between p-4 print:hidden">
         <div>
-          <Link href="/admin/tables" className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline">← Back to tables</Link>
+          <BackButton fallback="/admin/tables" />
           <p className="text-sm">{tables.length} QR cards, 6 per A4 page. Print at 100% scale.</p>
         </div>
         <PrintButton />

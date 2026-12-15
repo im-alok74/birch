@@ -3,6 +3,7 @@ import { getSettings } from "@/lib/data/site";
 import { formatTime } from "@/lib/hours";
 import { telHref } from "@/lib/format";
 import { AccountLink } from "./account-link";
+import { AutoBackButton } from "./back-button";
 import { InstallApp } from "./install-app";
 import { OpenBadge } from "./open-badge";
 import { Wordmark } from "./wordmark";
@@ -15,9 +16,12 @@ export async function SiteHeader() {
     <>
       <header className="sticky top-0 z-40 border-b border-white/10 bg-espresso/95 text-[#fbf6ef] backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <Link href="/" aria-label="Birch home" className="text-4xl leading-none">
-            <Wordmark className="!text-[#fbf6ef]" />
-          </Link>
+          <div className="flex min-w-0 items-center gap-2">
+            <AutoBackButton tone="dark" compact />
+            <Link href="/" aria-label="Birch home" className="text-4xl leading-none">
+              <Wordmark className="!text-[#fbf6ef]" />
+            </Link>
+          </div>
           <DesktopNav />
           <div className="flex items-center gap-2 lg:hidden">
             <ThemeToggle className="!border-white/25 !bg-white/10 !text-[#fbf6ef]" />

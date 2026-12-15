@@ -1,4 +1,5 @@
 "use client";
+import { BackButton } from "@/components/back-button";
 import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -86,7 +87,10 @@ export function OrderApp({ code, tableLabel, categories, gstPercent, delivery, h
     <div className="flex-1 pb-28">
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-4">
-          <Link href="/" aria-label="Birch home" className="text-3xl leading-none"><Wordmark /></Link>
+          <div className="flex items-center gap-2">
+            <BackButton compact />
+            <Link href="/" aria-label="Birch home" className="text-3xl leading-none"><Wordmark /></Link>
+          </div>
           <span className="inline-flex min-h-9 items-center rounded-full bg-brand px-3 text-sm font-semibold text-brand-foreground" aria-label={`You are at ${tableLabel}`}>
             You&apos;re at {tableLabel}
           </span>
