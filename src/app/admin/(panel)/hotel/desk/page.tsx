@@ -10,7 +10,7 @@ export const instant = false;
 export const metadata = { title: "Front desk" };
 
 type Room = { id: string; number: string; kind: string; rate: number | string; active: boolean };
-type Stay = { id: string; room_id: string; guest_name: string; guest_phone: string | null; guests: number; check_in_at: string; expected_out: string | null; company_name: string | null };
+type Stay = { id: string; room_id: string; guest_name: string; guest_phone: string | null; guests: number; check_in_at: string; expected_out: string | null; company_name: string | null; out_at: string | null };
 type Booking = { id: string; guest_name: string; guest_phone: string; check_in: string; check_out: string; rooms: number; guests: number; status: string };
 
 const stamp = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -23,16 +23,20 @@ export default async function DeskPage() {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const [rooms, stays, bookings, settings] = await Promise.all([
     db.from("hotel_rooms").select("id,number,kind,rate,active").order("sort").order("number"),
-    db.from("hotel_stays").select("id,room_id,guest_name,guest_phone,guests,check_in_at,expected_out,company_name").eq("status", "in_house"),
+    db.from("hotel_stays").select("id,room_id,guest_name,guest_phone,guests,check_in_at,expected_out,company_name,out_at").eq("status", "in_house").order("check_in_at"),
     db.from("room_bookings").select("id,guest_name,guest_phone,check_in,check_out,rooms,guests,status").in("status", ["requested", "confirmed"]).lte("check_in", today).gte("check_out", today).order("check_in").limit(30),
     getSettings(),
   ]);
   if (rooms.error || stays.error || bookings.error) throw new Error("Could not load the front desk.");
   const roomList = rooms.data as Room[];
-  const byRoom = new Map((stays.data as Stay[]).map((s) => [s.room_id, s]));
+  // A stay with out_at is a past stay being billed (the guest has left): it does not hold the room.
+  const current = (stays.data as Stay[]).filter((s) => !s.out_at);
+  const pastStays = (stays.data as Stay[]).filter((s) => s.out_at);
+  const byRoom = new Map(current.map((s) => [s.room_id, s]));
+  const numberOf = new Map(roomList.map((r) => [r.id, r.number]));
   const active = roomList.filter((r) => r.active);
   const free = active.filter((r) => !byRoom.has(r.id));
-  const dueOut = (stays.data as Stay[]).filter((s) => s.expected_out && s.expected_out <= today).length;
+  const dueOut = current.filter((s) => s.expected_out && s.expected_out <= today).length;
 
   return (
     <>
@@ -75,8 +79,26 @@ export default async function DeskPage() {
         {active.length === 0 && <li className={`${card} col-span-full text-center text-muted`}>No rooms yet. Add them under Rooms and rates.</li>}
       </ul>
 
+      {pastStays.length > 0 && (
+        <>
+          <h2 className="mt-8 font-display text-2xl">Past stays to check out</h2>
+          <p className="text-sm text-muted">Guests who already left. Add their charges and payments, then check them out to make the invoice, dated the day they left.</p>
+          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {pastStays.map((s) => (
+              <li key={s.id}>
+                <Link href={`/admin/hotel/desk/${s.id}`} prefetch={false} className={`${card} block !p-3 border-l-4 !border-l-muted`}>
+                  <span className="block text-lg font-bold">{numberOf.get(s.room_id)}</span>
+                  <span className="block truncate text-sm font-medium">{s.guest_name}</span>
+                  <span className="block text-xs text-muted">{stamp.format(new Date(s.check_in_at))} to {stamp.format(new Date(String(s.out_at)))}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h2 className="mt-8 font-display text-2xl">Check a guest in</h2>
-      <CheckInForm gst={settings.rooms ?? {}} rooms={free.map((r) => ({ id: r.id, label: `${r.number} · ${r.kind}`, rate: Number(r.rate) }))} bookings={(bookings.data as Booking[]).map((b) => ({ id: b.id, label: `${b.guest_name} · ${b.rooms} room${b.rooms > 1 ? "s" : ""} · ${b.check_in} to ${b.check_out}`, name: b.guest_name, phone: b.guest_phone, guests: b.guests, out: b.check_out }))} />
+      <CheckInForm gst={settings.rooms ?? {}} backDays={settings.rooms?.back_days ?? 30} allRooms={active.map((r) => ({ id: r.id, label: `${r.number} · ${r.kind}`, rate: Number(r.rate) }))} rooms={free.map((r) => ({ id: r.id, label: `${r.number} · ${r.kind}`, rate: Number(r.rate) }))} bookings={(bookings.data as Booking[]).map((b) => ({ id: b.id, label: `${b.guest_name} · ${b.rooms} room${b.rooms > 1 ? "s" : ""} · ${b.check_in} to ${b.check_out}`, name: b.guest_name, phone: b.guest_phone, guests: b.guests, out: b.check_out }))} />
     </>
   );
 }
