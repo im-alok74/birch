@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { btn, card, input } from "@/components/admin/ui";
 import { formatMoney } from "@/lib/format";
-import { GST_RATES, gstinError, round2 } from "@/lib/gst";
+import { GST_RATES, gstinError, round2, roomGstPercent, type RoomGstRules } from "@/lib/gst";
+import { checkInError, fromIndiaInput, shiftDays, stayNights, toIndiaInput } from "@/lib/stay-time";
 import { createClient } from "@/lib/supabase/browser";
 
 export type StayBill = {
@@ -14,8 +15,13 @@ type StayFields = Record<"guest_name" | "guest_phone" | "guests" | "id_proof" | 
 type Mode = "cash" | "upi" | "card" | "bank" | "company";
 const MODES: [Mode, string][] = [["cash", "Cash"], ["upi", "UPI"], ["card", "Card"], ["bank", "Bank transfer"], ["company", "Bill to company"]];
 
-/** Everything the desk does for a guest who is in: add a charge, take a payment, edit details, check out. */
-export function StayPanel({ id, bill, stay, charges, hasCharges }: { id: string; bill: StayBill; stay: StayFields; charges: { id: string; label: string }[]; hasCharges: boolean }) {
+/**
+ * Everything the desk does for a guest who is in: change the rate, add earlier nights, add a charge, take a payment,
+ * edit details, check out.
+ */
+export function StayPanel({ id, bill, stay, charges, hasCharges, gst, checkInAt }: {
+  id: string; bill: StayBill; stay: StayFields; charges: { id: string; label: string }[]; hasCharges: boolean; gst: RoomGstRules; checkInAt: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -24,6 +30,8 @@ export function StayPanel({ id, bill, stay, charges, hasCharges }: { id: string;
   const [out, setOut] = useState<{ mode: Mode; amount: string }>({ mode: "cash", amount: "" });
   const [edit, setEdit] = useState(stay);
   const [editing, setEditing] = useState(false);
+  const [price, setPrice] = useState({ rate: String(bill.rate), discount: String(bill.discount) });
+  const [arrived, setArrived] = useState(() => toIndiaInput(checkInAt));
   const db = createClient();
 
   async function call(label: string, fn: string, args: Record<string, unknown>, after?: () => void) {
@@ -37,12 +45,59 @@ export function StayPanel({ id, bill, stay, charges, hasCharges }: { id: string;
   }
 
   const balance = round2(bill.balance);
+  const newRate = Number(price.rate) || 0;
+  const newRoom = Math.max(round2(newRate * bill.nights - (Number(price.discount) || 0)), 0);
+  const newPct = roomGstPercent(bill.nights ? newRoom / bill.nights : 0, gst);
+  const rateChanged = newRate !== Number(bill.rate) || (Number(price.discount) || 0) !== Number(bill.discount);
+
+  const arrivedAt = fromIndiaInput(arrived);
+  const arrivedChanged = !!arrivedAt && arrived !== toIndiaInput(checkInAt);
+  const arrivedNights = arrivedAt ? stayNights(arrivedAt, new Date()) : 0;
   const setC = (k: keyof typeof charge) => (e: { target: { value: string } }) => setCharge((x) => ({ ...x, [k]: e.target.value }));
   const setE = (k: keyof StayFields) => (e: { target: { value: string } }) => setEdit((x) => ({ ...x, [k]: e.target.value }));
 
   return (
     <>
       {error && <p role="alert" className="mt-4 rounded-xl bg-nonveg/10 p-3 text-sm text-nonveg">{error}</p>}
+
+      <section className={`${card} mt-4`}>
+        <h2 className="display text-xl">Room rate</h2>
+        <p className="text-xs text-muted">Change the price per night if you agreed another price. The GST slab follows the new price, after the discount.</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="text-sm font-medium">Price per night (₹)<input type="number" inputMode="decimal" min={0} step="1" value={price.rate} onChange={(e) => setPrice({ ...price, rate: e.target.value })} className={`${input} mt-1`} /></label>
+          <label className="text-sm font-medium">Discount on the room nights (₹, before GST)<input type="number" inputMode="decimal" min={0} step="1" value={price.discount} onChange={(e) => setPrice({ ...price, discount: e.target.value })} className={`${input} mt-1`} /></label>
+        </div>
+        <p className="mt-2 text-sm">
+          {bill.nights} night{bill.nights > 1 ? "s" : ""} × {formatMoney(newRate)}{Number(price.discount) > 0 ? ` − ${formatMoney(Number(price.discount))}` : ""} = {formatMoney(newRoom)} + GST {newPct}% {formatMoney(round2((newRoom * newPct) / 100))}
+        </p>
+        <button
+          disabled={!!busy || !rateChanged || price.rate === ""}
+          onClick={() => call("rate", "set_stay_rate", { p_stay: id, p_rate: newRate, p_discount: Number(price.discount) || 0 })}
+          className={`${btn.primary} mt-2`}
+        >
+          {busy === "rate" ? "Saving…" : rateChanged ? `Change to ${formatMoney(newRate)} a night` : "Rate saved"}
+        </button>
+      </section>
+
+      <section className={`${card} mt-4`}>
+        <h2 className="display text-xl">Earlier days</h2>
+        <p className="text-xs text-muted">If the guest came before this entry, move the check-in back. Those nights go on this bill at the room rate.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <button type="button" onClick={() => setArrived(shiftDays(arrived, -1))} className={btn.ghost}>+ 1 earlier night</button>
+          <button type="button" onClick={() => setArrived(shiftDays(arrived, 1))} className={btn.ghost}>− 1 night</button>
+          <label className="text-sm font-medium">Check-in date and time<input type="datetime-local" value={arrived} onChange={(e) => setArrived(e.target.value)} className={`${input} mt-1`} /></label>
+        </div>
+        {arrivedAt && arrivedChanged && (
+          <p className="mt-2 text-sm">{arrivedNights} night{arrivedNights > 1 ? "s" : ""} to today × {formatMoney(Number(bill.rate))}. The bill has {bill.nights} now.</p>
+        )}
+        <button
+          disabled={!!busy || !arrivedChanged}
+          onClick={() => { const t = checkInError(arrivedAt); if (t) return setError(t); void call("arrived", "set_stay_check_in", { p_stay: id, p_in: arrivedAt }); }}
+          className={`${btn.primary} mt-2`}
+        >
+          {busy === "arrived" ? "Saving…" : arrivedChanged ? `Save: ${arrivedNights} night${arrivedNights > 1 ? "s" : ""} on the bill` : "Check-in saved"}
+        </button>
+      </section>
 
       <section className={`${card} mt-4`}>
         <h2 className="display text-xl">Add a charge</h2>
@@ -110,8 +165,6 @@ export function StayPanel({ id, bill, stay, charges, hasCharges }: { id: string;
             <label className="text-sm font-medium">Expected check-out<input type="date" value={edit.expected_out} onChange={setE("expected_out")} className={`${input} mt-1`} /></label>
             <label className="text-sm font-medium">ID shown<input value={edit.id_proof} onChange={setE("id_proof")} maxLength={60} className={`${input} mt-1`} /></label>
             <label className="text-sm font-medium">Guest address<input value={edit.guest_address} onChange={setE("guest_address")} maxLength={200} className={`${input} mt-1`} /></label>
-            <label className="text-sm font-medium">Price per night (₹)<input type="number" min={0} value={edit.rate} onChange={setE("rate")} className={`${input} mt-1`} /></label>
-            <label className="text-sm font-medium">Discount on the room nights (₹, before GST)<input type="number" min={0} value={edit.discount} onChange={setE("discount")} className={`${input} mt-1`} /></label>
             <label className="text-sm font-medium">Company name<input value={edit.company_name} onChange={setE("company_name")} maxLength={100} className={`${input} mt-1`} /></label>
             <label className="text-sm font-medium">
               Company GSTIN
@@ -120,7 +173,7 @@ export function StayPanel({ id, bill, stay, charges, hasCharges }: { id: string;
             </label>
             <label className="text-sm font-medium md:col-span-2">Company address<input value={edit.company_address} onChange={setE("company_address")} maxLength={200} className={`${input} mt-1`} /></label>
             <label className="text-sm font-medium md:col-span-2">Note<input value={edit.note} onChange={setE("note")} maxLength={300} className={`${input} mt-1`} /></label>
-            <button disabled={!!busy} onClick={() => { const g = gstinError(edit.company_gstin); if (g) return setError(g); void call("edit", "update_stay", { p_stay: id, p: edit }, () => setEditing(false)); }} className={`${btn.primary} md:col-span-2`}>
+            <button disabled={!!busy} onClick={() => { const g = gstinError(edit.company_gstin); if (g) return setError(g); void call("edit", "update_stay", { p_stay: id, p: { ...edit, rate: stay.rate, discount: stay.discount } }, () => setEditing(false)); }} className={`${btn.primary} md:col-span-2`}>
               {busy === "edit" ? "Saving…" : "Save details"}
             </button>
           </div>

@@ -4,14 +4,19 @@ import { useState } from "react";
 import { btn, card, input } from "@/components/admin/ui";
 import { gstinError, roomGstPercent, type RoomGstRules } from "@/lib/gst";
 import { formatMoney } from "@/lib/format";
+import { checkInError, fromIndiaInput, stayNights } from "@/lib/stay-time";
 import { createClient } from "@/lib/supabase/browser";
 
 type RoomOpt = { id: string; label: string; rate: number };
 type BookingOpt = { id: string; label: string; name: string; phone: string; guests: number; out: string };
 
-const blank = { room_id: "", booking_id: "", guest_name: "", guest_phone: "", guests: "1", id_proof: "", guest_address: "", company_name: "", company_gstin: "", company_address: "", expected_out: "", rate: "", note: "" };
+const blank = { room_id: "", booking_id: "", guest_name: "", guest_phone: "", guests: "1", id_proof: "", guest_address: "", company_name: "", company_gstin: "", company_address: "", expected_out: "", rate: "", note: "", check_in_at: "" };
 
-/** Check a guest in to a free room. Filling from a booking copies the name, phone, guests and check-out date. */
+/**
+ * Check a guest in to a free room. Filling from a booking copies the name, phone, guests and check-out date.
+ * Choosing a room fills in its price, which the desk can change. A guest who came earlier gets the real check-in time,
+ * so the nights since then are on the bill.
+ */
 export function CheckInForm({ rooms, bookings, gst }: { rooms: RoomOpt[]; bookings: BookingOpt[]; gst: RoomGstRules }) {
   const router = useRouter();
   const [v, setV] = useState(blank);
@@ -21,6 +26,13 @@ export function CheckInForm({ rooms, bookings, gst }: { rooms: RoomOpt[]; bookin
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const room = rooms.find((r) => r.id === v.room_id);
   const rate = v.rate ? Number(v.rate) : room?.rate ?? 0;
+  const inAt = v.check_in_at ? fromIndiaInput(v.check_in_at) : null;
+  const nightsSoFar = inAt ? stayNights(inAt, new Date()) : 0;
+
+  function chooseRoom(id: string) {
+    const r = rooms.find((x) => x.id === id);
+    setV((x) => ({ ...x, room_id: id, rate: r ? String(r.rate) : "" }));
+  }
 
   function fromBooking(id: string) {
     const b = bookings.find((x) => x.id === id);
@@ -31,11 +43,16 @@ export function CheckInForm({ rooms, bookings, gst }: { rooms: RoomOpt[]; bookin
     e.preventDefault();
     setError("");
     if (!v.room_id) return setError("Choose a free room.");
+    if (v.rate === "" || Number(v.rate) < 0) return setError("Enter the price per night.");
+    if (v.check_in_at) {
+      const t = checkInError(inAt);
+      if (t) return setError(t);
+    }
     const g = company ? gstinError(v.company_gstin) : null;
     if (g) return setError(g);
     setBusy(true);
     const payload = company ? v : { ...v, company_name: "", company_gstin: "", company_address: "" };
-    const { data, error: err } = await createClient().rpc("check_in_guest", { p: { ...payload, company_gstin: payload.company_gstin.toUpperCase() } });
+    const { data, error: err } = await createClient().rpc("check_in_guest", { p: { ...payload, company_gstin: payload.company_gstin.toUpperCase(), check_in_at: inAt ?? "" } });
     setBusy(false);
     if (err) return setError(err.code === "P0001" || err.code === "23514" ? err.message : "Could not check the guest in. Check the connection.");
     router.push(`/admin/hotel/desk/${data}`);
@@ -55,15 +72,25 @@ export function CheckInForm({ rooms, bookings, gst }: { rooms: RoomOpt[]; bookin
       )}
       <label className="text-sm font-medium">
         Room
-        <select required value={v.room_id} onChange={set("room_id")} className={`${input} mt-1`}>
+        <select required value={v.room_id} onChange={(e) => chooseRoom(e.target.value)} className={`${input} mt-1`}>
           <option value="">Choose a free room</option>
-          {rooms.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          {rooms.map((r) => <option key={r.id} value={r.id}>{r.label} · {formatMoney(r.rate)}</option>)}
         </select>
       </label>
       <label className="text-sm font-medium">
         Price per night (₹)
-        <input type="number" inputMode="decimal" min={0} step="1" placeholder={room ? String(room.rate) : "From the room"} value={v.rate} onChange={set("rate")} className={`${input} mt-1`} />
-        {rate > 0 && <span className="mt-1 block text-xs font-normal text-muted">GST {roomGstPercent(rate, gst)}% on {formatMoney(rate)} a night</span>}
+        <input type="number" inputMode="decimal" min={0} step="1" placeholder="Choose a room first" value={v.rate} onChange={set("rate")} className={`${input} mt-1`} />
+        <span className="mt-1 block text-xs font-normal text-muted">
+          {room && v.rate !== "" && Number(v.rate) !== room.rate ? `Changed from the room's ${formatMoney(room.rate)}. ` : room ? "The room's price. Change it if you agreed another. " : ""}
+          {rate > 0 && `GST ${roomGstPercent(rate, gst)}% on ${formatMoney(rate)} a night.`}
+        </span>
+      </label>
+      <label className="text-sm font-medium">
+        Check-in date and time
+        <input type="datetime-local" value={v.check_in_at} onChange={set("check_in_at")} className={`${input} mt-1`} />
+        <span className="mt-1 block text-xs font-normal text-muted">
+          {inAt ? `${nightsSoFar} night${nightsSoFar > 1 ? "s" : ""} on the bill so far.` : "Leave empty for now. If the guest came earlier, fill it in and those nights go on the bill."}
+        </span>
       </label>
       <label className="text-sm font-medium">Guest name<input required minLength={2} maxLength={80} value={v.guest_name} onChange={set("guest_name")} className={`${input} mt-1`} /></label>
       <label className="text-sm font-medium">Mobile<input inputMode="tel" maxLength={16} value={v.guest_phone} onChange={set("guest_phone")} className={`${input} mt-1`} /></label>

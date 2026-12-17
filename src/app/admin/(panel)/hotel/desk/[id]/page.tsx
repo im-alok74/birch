@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { card } from "@/components/admin/ui";
 import { requireStaff } from "@/lib/admin/auth";
+import { getSettings } from "@/lib/data/site";
 import { formatMoney } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { StayPanel, type StayBill } from "./stay-panel";
@@ -17,11 +18,12 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const db = await createClient();
-  const [stay, charges, payments, bill] = await Promise.all([
+  const [stay, charges, payments, bill, settings] = await Promise.all([
     db.from("hotel_stays").select("*,room:hotel_rooms(number,kind)").eq("id", id).maybeSingle(),
     db.from("folio_charges").select("id,kind,description,qty,rate,gst_percent,amount,tax,voided_reason,created_at,order_id").eq("stay_id", id).order("created_at"),
     db.from("folio_payments").select("id,mode,amount,note,created_at").eq("stay_id", id).order("created_at"),
     db.rpc("stay_bill", { p_stay: id }),
+    getSettings(),
   ]);
   if (!stay.data) notFound();
   if (charges.error || payments.error || bill.error) throw new Error("Could not load the guest's bill.");
@@ -89,6 +91,8 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
         <StayPanel
           id={id}
           bill={b}
+          gst={settings.rooms ?? {}}
+          checkInAt={String(s.check_in_at)}
           hasCharges={charges.data.some((c) => !c.voided_reason) || payments.data.length > 0}
           charges={charges.data.filter((c) => c.kind === "service" && !c.voided_reason).map((c) => ({ id: c.id, label: c.description }))}
           stay={{ guest_name: String(s.guest_name ?? ""), guest_phone: String(s.guest_phone ?? ""), guests: String(s.guests ?? 1), id_proof: String(s.id_proof ?? ""), guest_address: String(s.guest_address ?? ""), company_name: String(s.company_name ?? ""), company_gstin: String(s.company_gstin ?? ""), company_address: String(s.company_address ?? ""), expected_out: String(s.expected_out ?? ""), rate: String(s.rate ?? ""), discount: String(s.discount ?? "0"), note: String(s.note ?? "") }}
