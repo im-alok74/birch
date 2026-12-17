@@ -12,20 +12,29 @@ The colours and button names follow Petpooja, which the manager already uses.
 | Yellow | Running KOT table | Dishes in the kitchen, bill not printed (or changed since it was printed) |
 | Green | Printed table | Bill printed, waiting for payment |
 
-## The flow
+## The flow (same as Petpooja)
 
-1. Tap a table, tap dishes.
-2. **KOT & Print** prints a small kitchen ticket (Item and Qty, no prices) for the dishes not sent yet and shows it on the kitchen
-   display. **KOT** only sends it to the kitchen display. **Hold** keeps the order without sending it. Add more dishes later and
-   press KOT again: only the new dishes go, marked "Add-on 1", "Add-on 2". KOT numbers start at 1 each day.
-3. **Save & Print** prints the tax invoice with "Amount due" and turns the table green. The bill number is fixed now. Dishes can
-   still be added (the table turns yellow); press Save & Print again and the new total prints under the same number.
-4. When the guest pays: tap the green table, pick **Cash**, **UPI**, **Card**, **Part** (cash + UPI) or **Due** (pay later), type what the
-   customer paid to see the change, press **Settle & Save**. The table is blank again and the bill goes into the day's sales
-   (sent to Supabase when the internet is on). From the order screen, Settle & Save does the same.
+The full screen-by-screen comparison with Petpooja's own tutorials is in `docs/petpooja-flow.md`.
 
-Discount, service charge, company GST invoice, split bill, Move table and the kitchen note are kept on the table.
-**Quick bill** is the counter screen for Pick Up and walk-ins (Save & Print, KOT print, eBill on WhatsApp).
+1. **Table View** is the first screen. Tap a table, whatever its colour: that table's billing screen opens (menu on the left,
+   the table's bill on the right). **Pick Up** at the top opens the same screen for a takeaway order.
+2. Tap dishes. **KOT & Print** prints a small kitchen ticket (Item and Qty, no prices) for the dishes not sent yet and shows it on
+   the kitchen display; **KOT** only sends it to the kitchen display; **Hold** keeps the order without sending it. Each one goes
+   back to Table View. Add more dishes later and press KOT again: only the new dishes go, marked "Add-on 1", "Add-on 2". KOT
+   numbers start at 1 each day.
+3. **Save & Print** prints the tax invoice with "Amount due" and turns the table green (**Save** does the same without printing,
+   **Save & eBill** sends it on WhatsApp to the mobile in Customer details). The bill number is fixed now. Dishes can still be
+   added (the table turns yellow); press Save & Print again and the new total prints under the same number.
+4. When the guest pays: tap the green table, choose **Cash**, **UPI**, **Card**, **Due** (pays later) or **Part** (cash + UPI), and
+   press **Settle & Save**. The settlement screen shows the total and, for cash, the change to return. The table is blank again
+   and the bill goes into the day's sales (sent to Supabase when the internet is on).
+
+Pick Up is paid at once: Save & Print saves the paid bill and prints the bill and the KOT. A Pick Up order kept open with KOT or
+Hold needs the guest's name and shows in the Pick Up row of Table View.
+
+The up arrow next to Total opens subtotal, discount, service and packing charge, GST and round off. Customer details holds the
+name, mobile, the order comment for the kitchen and the company GST bill. Split bill, Move table, Quick bill, New item and Change
+price were taken out so the screen matches Petpooja's basic flow.
 
 ## Kitchen
 
