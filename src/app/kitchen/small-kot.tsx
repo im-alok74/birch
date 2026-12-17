@@ -1,42 +1,30 @@
 import type { KotTicket } from "@/lib/kot-feed";
 
-const clock = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+const stamp = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /**
- * The small table KOT: what the cook needs and nothing else (no prices). The KOT number and the table are as big as the paper
- * allows; an add-on to a table already cooking says so at the top. Uses the receipt styles in kot.css.
+ * The small table KOT, laid out like a Petpooja KOT so the kitchen reads it the same way: order type and time, KOT number and
+ * table, then Item and Qty columns. No prices. Uses the receipt styles in kot.css.
  */
 export function SmallKot({ t }: { t: KotTicket }) {
   const pieces = t.lines.reduce((n, l) => n + l.qty, 0);
+  const where = t.table ? (/^\d+$/.test(t.table) ? `Table ${t.table}` : t.table) : t.guest || "Dine In";
   return (
-    <article className="kot">
-      <header className="kot-head">
-        <p className="kot-brand">BIRCH</p>
-        <p className="kot-sub">KOT {t.round > 1 ? `· Add-on ${t.round - 1}` : ""}</p>
-      </header>
-      <div className="kot-type"><span>KOT {t.kotNo}</span><span>{clock.format(new Date(t.at))}</span></div>
-      <p className="kot-place">{t.table ? (/^\d+$/.test(t.table) ? `Table ${t.table}` : t.table) : t.guest || "Dine in"}</p>
-      {t.table && t.guest && <p className="kot-meta"><span>{t.guest}</span></p>}
-      <ol className="kot-items">
-        {t.lines.map((l, i) => (
-          <li key={i} style={{ gridTemplateColumns: "12mm 1fr" }}>
-            <span className={`kot-qty ${l.qty > 1 ? "kot-qty-many" : ""}`}>{l.qty}</span>
-            <span className="kot-what">
-              <span className="kot-name">{l.name}</span>
-              {l.variant && <span className="kot-variant">{l.variant}</span>}
-              {l.addons.map((a) => <span key={a} className="kot-addon">+ {a}</span>)}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {t.note && (
-        <div className="kot-box kot-box-note">
-          <b className="kot-tag">NOTE</b>
-          <p>{t.note}</p>
+    <article className="kot skot">
+      <p className="skot-title">KOT{t.round > 1 ? ` · Add-on ${t.round - 1}` : ""}</p>
+      <div className="skot-row"><span>Dine In</span><span>{stamp.format(new Date(t.at))}</span></div>
+      <div className="skot-row skot-big"><span>KOT {t.kotNo}</span><span>{where}</span></div>
+      {t.table && t.guest && <div className="skot-row"><span>{t.guest}</span></div>}
+      <div className="skot-row skot-head"><span>Item</span><span>Qty</span></div>
+      {t.lines.map((l, i) => (
+        <div key={i} className="skot-item">
+          <div className="skot-row"><span className="skot-name">{l.name}{l.variant ? ` (${l.variant})` : ""}</span><span className="skot-qty">{l.qty}</span></div>
+          {l.addons.map((a) => <p key={a} className="skot-addon">+ {a}</p>)}
         </div>
-      )}
-      <p className="kot-total"><span>TOTAL ITEMS</span><span>{pieces}</span></p>
-      <p className="kot-foot">Counter {t.counter} · KOT {t.kotNo}</p>
+      ))}
+      {t.note && <p className="skot-note">Note: {t.note}</p>}
+      <div className="skot-row skot-foot"><span>Total items</span><span>{pieces}</span></div>
+      <p className="skot-by">Counter {t.counter}</p>
     </article>
   );
 }

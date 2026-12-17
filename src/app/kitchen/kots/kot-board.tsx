@@ -171,7 +171,7 @@ export function KotBoard({ actions, lateMinutes = 20 }: { actions: ReactNode; la
       <div className="min-h-svh bg-background print:hidden">
         <header className="sticky top-0 z-30 border-b border-white/10 bg-espresso px-4 py-2.5 text-[#fbf6ef]">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="display mr-2 text-2xl">Kitchen tickets</h1>
+            <h1 className="display mr-2 text-2xl">Kitchen display (KOT)</h1>
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/30" : "bg-nonveg/40"}`} role="status">{online ? "Online" : "Offline · tickets from this laptop only"}</span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <button onClick={() => void toggleSound()} aria-pressed={soundOn} className="inline-flex min-h-11 items-center rounded-full border border-white/25 bg-white/10 px-4 text-sm font-medium">{soundOn ? "Sound on" : "Sound off"}</button>
@@ -185,8 +185,8 @@ export function KotBoard({ actions, lateMinutes = 20 }: { actions: ReactNode; la
         {serverNote === "missing" && <p role="status" className="border-b border-border bg-gold/20 px-4 py-2 text-sm">Tickets are shown from this laptop only. The server part is not switched on yet (database update 0042).</p>}
 
         <div className="flex gap-2 px-4 pt-4">
-          <button onClick={() => setTab("cooking")} aria-pressed={tab === "cooking"} className={`${btn} border ${tab === "cooking" ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>To cook ({cooking.length})</button>
-          <button onClick={() => setTab("ready")} aria-pressed={tab === "ready"} className={`${btn} border ${tab === "ready" ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>Ready ({done.length})</button>
+          <button onClick={() => setTab("cooking")} aria-pressed={tab === "cooking"} className={`${btn} border ${tab === "cooking" ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>Pending ({cooking.length})</button>
+          <button onClick={() => setTab("ready")} aria-pressed={tab === "ready"} className={`${btn} border ${tab === "ready" ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface"}`}>Food Ready ({done.length})</button>
         </div>
 
         <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -198,7 +198,7 @@ export function KotBoard({ actions, lateMinutes = 20 }: { actions: ReactNode; la
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="display text-3xl leading-none">{place(t)}</p>
-                    <p className="mt-1 text-sm font-semibold text-muted">KOT {t.kotNo} · {clock.format(new Date(t.at))}{t.round > 1 && <span className="ml-2 rounded-full bg-gold/30 px-2 py-0.5 text-xs font-bold text-foreground">ADD-ON {t.round - 1}</span>}</p>
+                    <p className="mt-1 text-sm font-semibold text-muted">Dine In · KOT {t.kotNo} · {clock.format(new Date(t.at))}{t.round > 1 && <span className="ml-2 rounded-full bg-gold/30 px-2 py-0.5 text-xs font-bold text-foreground">ADD-ON {t.round - 1}</span>}</p>
                   </div>
                   <p className={`shrink-0 text-right text-2xl font-bold tabular-nums ${late ? "text-nonveg" : "text-muted"}`}>{age}<span className="text-sm font-medium"> min</span>{late && <span className="block text-xs font-bold uppercase tracking-wide">Late</span>}</p>
                 </div>
@@ -216,14 +216,14 @@ export function KotBoard({ actions, lateMinutes = 20 }: { actions: ReactNode; la
                 {t.note && <p className="mt-2 rounded-xl bg-gold/20 px-3 py-2 text-sm font-semibold">Note: {t.note}</p>}
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {t.readyAt
-                    ? <button onClick={() => mark(t, false)} className={`${btn} border border-border`}>Back to cooking</button>
-                    : <button onClick={() => mark(t, true)} className={`${btn} bg-veg text-white`}>Ready</button>}
+                    ? <button onClick={() => mark(t, false)} className={`${btn} border border-border`}>Back to pending</button>
+                    : <button onClick={() => mark(t, true)} className={`${btn} bg-veg text-white`}>Food Ready</button>}
                   <button onClick={() => setPrinting([t])} className={`${btn} border border-border`}>Print</button>
                 </div>
               </li>
             );
           })}
-          {ready && !shown.length && <li className="col-span-full py-16 text-center text-muted">{tab === "cooking" ? "Nothing to cook. New table orders appear here." : "No ticket marked ready yet."}</li>}
+          {ready && !shown.length && <li className="col-span-full py-16 text-center text-muted">{tab === "cooking" ? "No pending KOT. New table orders appear here." : "No KOT marked Food Ready yet."}</li>}
         </ul>
       </div>
       {printing.length > 0 && (

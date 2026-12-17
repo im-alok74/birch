@@ -70,3 +70,17 @@
 
 /* 58 mm paper roll: the same ticket scaled to 75 % (64 mm becomes 48 mm, the printable width of a 58 mm printer). */
 html[data-paper="58"] .kot { zoom: 0.75; }
+
+/* Small table KOT (small-kot.tsx): Petpooja's layout, item name left and quantity right, black on white. */
+.skot { padding-top: 2mm; font-size: 4.2mm; }
+.skot-title { text-align: center; font-size: 6mm; font-weight: 900; letter-spacing: 0.6mm; padding-bottom: 1.5mm; border-bottom: 0.5mm dashed #000; }
+.skot-row { display: flex; justify-content: space-between; gap: 2mm; align-items: baseline; padding: 0.8mm 0; }
+.skot-big { font-size: 6.5mm; font-weight: 900; padding: 1.5mm 0; border-bottom: 0.5mm dashed #000; }
+.skot-head { font-weight: 800; border-bottom: 0.5mm solid #000; margin-top: 1mm; }
+.skot-item { border-bottom: 0.3mm dashed #000; padding: 0.6mm 0; break-inside: avoid; }
+.skot-name { font-size: 4.8mm; font-weight: 800; overflow-wrap: anywhere; }
+.skot-qty { font-size: 6mm; font-weight: 900; min-width: 8mm; text-align: right; }
+.skot-addon { padding-left: 3mm; font-size: 3.8mm; font-weight: 600; }
+.skot-note { margin-top: 2mm; border: 0.6mm solid #000; padding: 1.5mm; font-size: 4.6mm; font-weight: 800; overflow-wrap: anywhere; }
+.skot-foot { margin-top: 1.5mm; border-top: 0.8mm solid #000; font-weight: 900; }
+.skot-by { margin-top: 4mm; text-align: center; font-size: 3.2mm; border-top: 0.4mm dashed #000; padding-top: 1.5mm; }
