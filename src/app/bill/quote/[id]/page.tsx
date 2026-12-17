@@ -6,7 +6,7 @@ import { requireStaff } from "@/lib/admin/auth";
 import { getCompany } from "@/lib/data/company";
 import { createClient } from "@/lib/supabase/server";
 import { DocTools } from "../../doc-tools";
-import { QuoteDoc, type QuoteRow } from "../../quote-doc";
+import { QuoteDoc, QuoteReceipt, type QuoteRow } from "../../quote-doc";
 
 export const metadata = { title: "Quotation", robots: { index: false, follow: false } };
 
@@ -19,10 +19,11 @@ async function Quote({ params }: { params: Promise<{ id: string }> }) {
   if (!q) notFound();
   return (
     <>
-      <DocTools target="doc">
+      <DocTools fileName={`Birch Quotation ${q.number}`}>
         <BackButton fallback={`/admin/quotations/${id}`} className="mr-auto" />
       </DocTools>
       <QuoteDoc c={c} q={q as QuoteRow} />
+      <QuoteReceipt c={c} q={q as QuoteRow} />
     </>
   );
 }
