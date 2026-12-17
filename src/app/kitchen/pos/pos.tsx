@@ -1,5 +1,5 @@
 "use client";
-import { BackButton } from "@/components/back-button";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gstSplit } from "@/lib/bill";
 import { gstinError } from "@/lib/gst";
@@ -187,6 +187,37 @@ export function Pos({ shop }: { shop: Shop }) {
   const pinBox = useRef<HTMLDivElement>(null);
   useFocusTrap(pickBox, Boolean(picking), () => setPicking(null));
   useFocusTrap(billsBox, billsOpen, () => setBillsOpen(false));
+  const router = useRouter();
+  const [exitAsk, setExitAsk] = useState(false); // "Exit POS?": the only way out of the counter to the website
+  const exitBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(exitBox, exitAsk, () => setExitAsk(false));
+  // The browser's (or the phone's) Back button stays inside the POS: the website behind it needs the internet, the POS does not.
+  // Back closes an open window, then goes from a table's bill to Table View, and on Table View asks "Exit POS?".
+  const onBack = useRef<() => void>(() => {});
+  useEffect(() => {
+    // Chrome lets Back skip a history step that was added without a tap or key press, so a step is added again at the
+    // first tap after loading and after every Back. Extra steps do no harm: Back never leaves the POS.
+    let armed = false;
+    const arm = () => {
+      if (armed) return;
+      armed = true;
+      history.pushState({ birchPos: true }, "");
+    };
+    history.pushState({ birchPos: true }, "");
+    const pop = () => {
+      armed = false;
+      history.pushState({ birchPos: true }, ""); // put the step back, so the next Back is caught too
+      onBack.current();
+    };
+    window.addEventListener("popstate", pop);
+    window.addEventListener("pointerdown", arm, true);
+    window.addEventListener("keydown", arm, true);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("pointerdown", arm, true);
+      window.removeEventListener("keydown", arm, true);
+    };
+  }, []);
   useFocusTrap(pinBox, Boolean(pinAsk), () => setPinAsk(null));
 
   const refreshLocal = useCallback(() => {
@@ -687,6 +718,43 @@ export function Pos({ shop }: { shop: Shop }) {
     return [...groups, ...(rest.length ? [{ name: "Other", tables: rest }] : []), ...(pick.length ? [{ name: "Pick Up", tables: pick }] : [])];
   })();
 
+  /** Leaves the POS for the kitchen page of the website, on purpose. A table on screen keeps its order first. */
+  function exitPos() {
+    if (floorTable) holdTable(false);
+    setExitAsk(false);
+    router.push("/kitchen");
+  }
+  // Read by the Back button catcher above. Updated after every render, so it always sees what is on screen now.
+  useEffect(() => {
+    onBack.current = () => {
+      if (!ready || !validCounter(counter)) return setExitAsk(true);
+      if (printing) return;
+      if (settleAsk) return setSettleAsk(null);
+      if (voidAsk) return setVoidAsk(null);
+      if (pinAsk) return setPinAsk(null);
+      if (picking) return setPicking(null);
+      if (billsOpen) return setBillsOpen(false);
+      if (exitAsk) return setExitAsk(false);
+      if (sheet) return setSheet(false);
+      if (view === "order") return backToFloor();
+      setExitAsk(true);
+    };
+  });
+
+  const exitDialog = exitAsk && (
+    <div ref={exitBox} role="dialog" aria-modal="true" aria-label="Exit POS" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+      <div className="w-full max-w-sm rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+        <h3 className="display text-2xl">Exit POS?</h3>
+        <p className="mt-1 text-sm text-muted">Tables and bills stay saved on this laptop. The website needs the internet{online ? "" : ", and you are offline now, so it will not open until the internet is back"}.</p>
+        {!floorTable && lines.length > 0 && <p className="mt-2 rounded-xl bg-nonveg/10 px-3 py-2 text-sm font-semibold text-nonveg">The Pick Up order on screen is not saved. Save it or Hold it first, or it is lost.</p>}
+        <div className="mt-4 flex gap-2">
+          <button autoFocus className={`${btn} min-h-12 flex-1 bg-brand text-brand-foreground`} onClick={() => setExitAsk(false)}>Stay in POS</button>
+          <button className={`${btn} min-h-12 flex-1 border border-nonveg text-nonveg`} onClick={exitPos}>Exit POS</button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (!ready) return <p className="p-6 text-muted">Loading…</p>;
 
   if (!validCounter(counter))
@@ -699,6 +767,8 @@ export function Pos({ shop }: { shop: Shop }) {
             <button key={c} className={`${btn} min-h-16 border border-border bg-surface text-2xl`} onClick={() => pickCounter(c)}>{c}</button>
           ))}
         </div>
+        <button onClick={() => setExitAsk(true)} className={`${btn} mt-6 border border-border`}>Exit POS</button>
+        {exitDialog}
       </div>
     );
 
@@ -849,7 +919,7 @@ export function Pos({ shop }: { shop: Shop }) {
       <PaperApply />
       <div className="flex h-dvh flex-col bg-background print:hidden">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-2">
-          <BackButton fallback="/kitchen" />
+          <button onClick={() => setExitAsk(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Exit POS</button>
           <b className="rounded-lg bg-brand px-2.5 py-1 text-sm text-brand-foreground">Counter {counter}</b>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/15 text-veg" : "bg-nonveg/15 text-nonveg"}`} role="status">{online ? "Online" : "Offline · bills are saved here"}</span>
           {waiting > 0 && <button onClick={() => void sync()} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">{waiting} waiting to send · Send now</button>}
@@ -982,6 +1052,7 @@ export function Pos({ shop }: { shop: Shop }) {
           </div>
         )}
 
+        {exitDialog}
         {toast && <p role="status" className="fixed left-1/2 top-16 z-40 max-w-[92vw] -translate-x-1/2 rounded-full bg-espresso px-5 py-2 text-center text-sm font-semibold text-[#fbf6ef] shadow-card">{toast}</p>}
 
         {picking && (
