@@ -13,6 +13,7 @@ export type Tab = {
   at: string;
   kots?: number; // kitchen tickets sent for this table so far
   bill?: TabBill; // set once the bill is printed; the table then waits for payment
+  pickup?: boolean; // a Pick Up (takeaway) order kept open with KOT or Hold, shown in the Pick Up row of Table View
   disc?: { kind: "flat" | "pct"; value: string }; // discount typed on this table's bill
   svc?: boolean; // service charge on or off for this table
   buyer?: { name: string; gstin: string; address: string }; // company GST invoice details
