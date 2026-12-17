@@ -31,15 +31,19 @@ export function discountAmount(kind: "flat" | "pct", value: number, subtotal: nu
   return round2(Math.min(Math.max(raw || 0, 0), subtotal));
 }
 
-/** GST is charged on what the guest actually pays for the food, so it is worked out after the discount. */
-export function priceBill(lines: Pick<PosLine, "unitPrice" | "addons" | "qty">[], tax: PosTax, discount = 0) {
+/**
+ * GST is charged on what the guest actually pays for the food, so it is worked out after the discount. With roundOff, the
+ * total goes to the nearest rupee (as on Petpooja) and the difference is its own "Round off" amount, between -0.50 and +0.50.
+ */
+export function priceBill(lines: Pick<PosLine, "unitPrice" | "addons" | "qty">[], tax: PosTax, discount = 0, roundOff = false) {
   const subtotal = round2(lines.reduce((s, l) => s + lineTotal(l), 0));
   const disc = Math.min(Math.max(round2(discount), 0), subtotal);
   const net = round2(subtotal - disc);
   const pct = tax.gst_percent || 0;
-  if (tax.inclusive) return { subtotal, discount: disc, tax: round2(net - net / (1 + pct / 100)), total: net };
-  const t = round2((net * pct) / 100);
-  return { subtotal, discount: disc, tax: t, total: round2(net + t) };
+  const t = tax.inclusive ? round2(net - net / (1 + pct / 100)) : round2((net * pct) / 100);
+  const exact = tax.inclusive ? net : round2(net + t);
+  const ro = roundOff ? round2(Math.round(exact) - exact) : 0;
+  return { subtotal, discount: disc, tax: t, roundOff: ro, total: round2(exact + ro) };
 }
 
 /** India's financial year runs April to March: "26-27" for 1 Aug 2026. Uses India time whatever the device's clock zone. */
@@ -64,7 +68,7 @@ export type PosBill = {
   orderType: "dine_in" | "takeaway";
   table: string;
   name: string;
-  pay: "cash" | "upi" | "split" | "later"; // split = part cash, part UPI; later = left to pay (a hotel guest, a tab)
+  pay: "cash" | "upi" | "card" | "split" | "later"; // split = part cash, part UPI; later = left to pay (a hotel guest, a tab)
   cashAmount?: number; // for a split bill
   upiAmount?: number;
   voided?: string; // the reason, when the bill was cancelled after it was made
@@ -73,6 +77,7 @@ export type PosBill = {
   subtotal: number;
   discount?: number; // rupees off the subtotal (bills made before this existed have none)
   tax: number;
+  roundOff?: number; // to the nearest rupee, already in total (bills made before this existed have none)
   total: number;
   note?: string; // for the kitchen, printed on the ticket
   edits?: string; // what the cashier changed from the menu, kept on the order for the owner

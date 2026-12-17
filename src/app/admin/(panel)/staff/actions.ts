@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertStaff } from "@/lib/admin/auth";
+import { staffEmail } from "@/lib/staff-id";
 import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error?: string; ok?: boolean };
@@ -9,14 +10,14 @@ export type FormState = { error?: string; ok?: boolean };
 const ERRORS: Record<string, string> = {
   weak_password: "Use a password of at least 8 characters.",
   invalid_identifier: "Enter a valid email.",
-  already_registered: "That email already has an account.",
+  already_registered: "That email or ID already has an account.",
   invalid_role: "Pick a role.",
 };
 const explain = (message: string, fallback: string) => ERRORS[message] ?? (message.includes("yourself") || message.includes("own role") ? message : fallback);
 
-const add = z.object({ email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email.")), password: z.string().min(8, "Use a password of at least 8 characters.").max(72), role: z.enum(["owner", "manager", "kitchen"]) });
+const add = z.object({ email: z.string().transform((v, ctx) => staffEmail(v) ?? (ctx.addIssue({ code: "custom", message: "Enter an email, or a staff ID of 3 to 30 letters or numbers (like kitchen1)." }), z.NEVER)), password: z.string().min(8, "Use a password of at least 8 characters.").max(72), role: z.enum(["owner", "manager", "kitchen"]) });
 
-/** The owner creates a staff account with an email and a first password, and tells the person both. */
+/** The owner creates a staff account with an email (or a short staff ID such as kitchen1) and a first password, and tells the person both. */
 export async function addStaff(_: FormState, form: FormData): Promise<FormState> {
   await assertStaff(["owner"]);
   const p = add.safeParse({ email: form.get("email"), password: form.get("password"), role: form.get("role") });

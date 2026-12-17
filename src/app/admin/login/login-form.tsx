@@ -12,8 +12,8 @@ export function LoginForm() {
     <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }} className="space-y-4">
       {next && <input type="hidden" name="next" value={next} />}
       <label className="block text-sm font-medium">
-        Email
-        <input name="email" type="email" autoComplete="username" required autoFocus className={`${input} mt-1`} />
+        Email or staff ID
+        <input name="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus placeholder="name@example.com or kitchen1" className={`${input} mt-1`} />
       </label>
       <label className="block text-sm font-medium">
         Password

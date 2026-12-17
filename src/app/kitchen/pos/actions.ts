@@ -11,7 +11,7 @@ const bill = z.object({
   orderType: z.enum(["dine_in", "takeaway"]),
   table: z.string().max(20),
   name: z.string().max(60),
-  pay: z.enum(["cash", "upi", "split", "later"]),
+  pay: z.enum(["cash", "upi", "card", "split", "later"]),
   cashAmount: z.number().min(0).default(0),
   upiAmount: z.number().min(0).default(0),
   cashier: z.string().max(30).default(""),
@@ -34,6 +34,7 @@ const bill = z.object({
   edits: z.string().max(400).default(""),
   buyer: z.object({ name: z.string().max(100), gstin: z.string().max(15), address: z.string().max(200) }).optional(),
   tax: z.number().min(0),
+  roundOff: z.number().gt(-1).lt(1).default(0),
   total: z.number(),
 });
 
@@ -79,6 +80,8 @@ export async function syncBills(input: unknown): Promise<SyncResult[]> {
         buyer_gstin: v.buyer?.gstin ?? "",
         buyer_address: v.buyer?.address ?? "",
         tax: v.tax,
+        // Sent only when there is one, so a bill without round off still syncs to a database without update 0043.
+        ...(v.roundOff ? { round_off: v.roundOff } : {}),
         total: v.total,
         lines: v.lines.map((l) => ({ item_id: l.itemId, name: l.name, variant_name: l.variantName, unit_price: l.unitPrice, qty: l.qty, addons: l.addons })),
       },
