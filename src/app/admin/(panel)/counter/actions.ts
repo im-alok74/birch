@@ -12,13 +12,14 @@ const cfg = z.object({
   packing: z.coerce.number().min(0).max(1000),
   late_minutes: z.coerce.number().int().min(1).max(240),
   cashiers: z.string().max(400),
+  tables: z.coerce.number().int().min(1).max(200).default(30),
 });
 
 /** Counter options (discount limit, service and packing charge, late alert, cashier names) and the optional manager PIN. */
 export async function saveCounter(_: FormState, form: FormData): Promise<FormState> {
   const staff = await assertStaff();
   const v = (k: string) => String(form.get(k) ?? "");
-  const p = cfg.safeParse({ discount_limit_pct: v("discount_limit_pct"), service_pct: v("service_pct"), packing: v("packing"), late_minutes: v("late_minutes"), cashiers: v("cashiers") });
+  const p = cfg.safeParse({ discount_limit_pct: v("discount_limit_pct"), service_pct: v("service_pct"), packing: v("packing"), late_minutes: v("late_minutes"), cashiers: v("cashiers"), tables: v("tables") || "30" });
   if (!p.success) return { error: "Check the numbers: they must be within the limits shown." };
   const pin = v("pin").trim();
   if (pin && !/^\d{4,8}$/.test(pin)) return { error: "The PIN must be 4 to 8 digits." };

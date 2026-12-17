@@ -2,7 +2,37 @@
 // carries only what was not sent before. Everything lives on the device, so it works offline and needs no database.
 import type { PosLine } from "./pos";
 
-export type Tab = { id: string; table: string; name: string; note: string; lines: PosLine[]; at: string };
+/** A bill printed for a table before it is paid: its number, key and time stay the same when it is settled or printed again. */
+export type TabBill = { no: string; key: string; at: string; total: number; prints: number };
+export type Tab = {
+  id: string;
+  table: string;
+  name: string;
+  note: string;
+  lines: PosLine[];
+  at: string;
+  kots?: number; // kitchen tickets sent for this table so far
+  bill?: TabBill; // set once the bill is printed; the table then waits for payment
+  disc?: { kind: "flat" | "pct"; value: string }; // discount typed on this table's bill
+  svc?: boolean; // service charge on or off for this table
+  buyer?: { name: string; gstin: string; address: string }; // company GST invoice details
+};
+
+export type TableState = "free" | "running" | "billed";
+/** Free: nothing ordered. Running: dishes ordered, bill not printed. Billed: bill printed, waiting for payment. */
+export const tableState = (t: Tab | undefined): TableState => (!t || !t.lines.length ? "free" : t.bill ? "billed" : "running");
+
+/** The floor: tables 1 to count, each with its open order if any, then any open order on another table name (12-B, a guest name). */
+export function floorTables(count: number, tabs: Tab[]): { label: string; tab?: Tab }[] {
+  const n = Math.min(Math.max(Math.floor(count) || 0, 1), 200);
+  const byTable = new Map<string, Tab>();
+  for (const t of tabs) if (t.table && !byTable.has(t.table)) byTable.set(t.table, t);
+  const out: { label: string; tab?: Tab }[] = [];
+  for (let i = 1; i <= n; i++) out.push({ label: String(i), tab: byTable.get(String(i)) });
+  const shown = new Set(out.map((x) => x.tab?.id).filter(Boolean));
+  for (const t of tabs) if (!shown.has(t.id)) out.push({ label: t.table || t.name || "Guest", tab: t });
+  return out;
+}
 
 const sentOf = (l: PosLine) => Math.min(l.sent ?? 0, l.qty);
 
@@ -45,16 +75,5 @@ export function saveTabs(tabs: Tab[]): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-/** A running number for table kitchen tickets, kept apart from bill numbers so bills never skip a number. */
-export function nextKot(): number {
-  try {
-    const n = ((Number(localStorage.getItem("birch.pos.kot")) || 0) % 999) + 1;
-    localStorage.setItem("birch.pos.kot", String(n));
-    return n;
-  } catch {
-    return 1;
   }
 }

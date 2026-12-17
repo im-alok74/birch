@@ -1,4 +1,5 @@
 "use client";
+import { staffLabel } from "@/lib/staff-id";
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { btn, card, input } from "@/components/admin/ui";
 import { addStaff, changeRole, removeStaff, resetPassword, type FormState } from "./actions";
@@ -37,13 +38,14 @@ export function StaffManager({ members, me }: { members: { email: string; role: 
     <div className="space-y-5">
       <form ref={addForm} onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }} className={`${card} space-y-3`}>
         <h2 className="display text-xl">Add a staff account</h2>
-        <input name="email" type="email" required placeholder="name@example.com" aria-label="Email" autoComplete="off" className={input} />
+        <input name="email" type="text" required autoCapitalize="none" spellCheck={false} placeholder="name@example.com, or an ID like kitchen1" aria-label="Email or staff ID" autoComplete="off" className={input} />
+        <p className="text-xs text-muted">For a shared kitchen login, type a short ID such as kitchen1 and pick the Kitchen role. The kitchen signs in with that ID and password and lands on the kitchen tickets.</p>
         <input name="password" type="text" required minLength={8} maxLength={72} placeholder="First password (at least 8 characters)" aria-label="First password" autoComplete="off" className={input} />
         <select name="role" aria-label="Role" defaultValue="manager" className={input}>
           {roles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         {state.error && <p role="alert" className="text-sm text-nonveg">{state.error}</p>}
-        {state.ok && <p role="status" className="text-sm text-veg">Account created. Give them the email and password.</p>}
+        {state.ok && <p role="status" className="text-sm text-veg">Account created. Give them the email or ID and the password.</p>}
         <button disabled={saving} className={btn.primary}>{saving ? "Creating…" : "Create account"}</button>
       </form>
       <p role="alert" className="min-h-5 text-sm text-nonveg">{error}</p>
@@ -54,7 +56,7 @@ export function StaffManager({ members, me }: { members: { email: string; role: 
           return (
             <li key={m.email} className={`${card} flex flex-wrap items-center gap-3`}>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{m.email}{mine && " (you)"}</p>
+                <p className="truncate font-medium">{staffLabel(m.email)}{mine && " (you)"}</p>
                 {mine ? (
                   <p className="text-sm capitalize text-muted">{m.role}</p>
                 ) : (

@@ -8,18 +8,21 @@ import { DEFAULT_COUNTER } from "@/lib/pos-config";
 import { waHref } from "@/lib/format";
 import type { PosMenu } from "@/lib/pos-menu";
 import * as store from "@/lib/pos-store";
-import { getTabs, markAllSent, mergeLines, nextKot, saveTabs, splitLines, unsentLines, type Tab } from "@/lib/pos-tabs";
+import { floorTables, getTabs, markAllSent, mergeLines, saveTabs, splitLines, tableState, unsentLines, type Tab, type TabBill } from "@/lib/pos-tabs";
+import { addTicket, clearSent, getKotOutbox, kotLines, takeKotNo, type KotTicket } from "@/lib/kot-feed";
 import { PaperApply } from "@/lib/printer";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Kot, type KotOrder } from "../kot";
+import { SmallKot } from "../small-kot";
+import { pushTickets } from "../kots/actions";
 import { PrinterSettings } from "../printer-settings";
 import { syncBills, voidBill } from "./actions";
 import { verifyManagerPin } from "../../admin/(panel)/counter/actions";
 
 type Shop = { name: string; address: string; phone: string; gstin: string; fssai: string };
 type Item = PosMenu["categories"][number]["items"][number];
-type Printing = { bill: PosBill; kotBill?: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number };
-type PrintChoice = "both" | "guest" | "kot" | "whatsapp";
+type Printing = { bill?: PosBill; kotBill?: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number; small?: KotTicket[]; due?: boolean };
+type PrintChoice = "both" | "guest" | "kot" | "whatsapp" | "none";
 const PAY_LABEL = { cash: "CASH", upi: "UPI", split: "CASH + UPI", later: "PAY LATER" } as const;
 
 const inr = (v: number) => v.toFixed(2);
@@ -33,7 +36,7 @@ const seg = (on: boolean) => `${btn} border ${on ? "border-brand bg-brand text-b
 const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 
 /** The printed customer bill (64 mm). Same look as the bill page, built from the bill kept on the device. */
-function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosTax; copy: boolean }) {
+function PosBillSlip({ b, shop, tax, copy, due = false }: { b: PosBill; shop: Shop; tax: PosTax; copy: boolean; due?: boolean }) {
   const { cgst, sgst } = gstSplit(b.tax);
   return (
     <article className="bill">
@@ -45,7 +48,7 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
         {shop.gstin && <p className="bill-small">GSTIN: {shop.gstin}</p>}
         {shop.fssai && <p className="bill-small">FSSAI: {shop.fssai}</p>}
       </header>
-      <p className="bill-title">{b.pay === "later" ? "BILL · PAYMENT PENDING" : "TAX INVOICE"}{copy ? " (COPY)" : ""}</p>
+      <p className="bill-title">{due ? "TAX INVOICE" : b.pay === "later" ? "BILL · PAYMENT PENDING" : "TAX INVOICE"}{copy ? " (COPY)" : ""}</p>
       <div className="bill-meta">
         <span>Bill {b.billNo}</span>
         <span>{when.format(new Date(b.placedAt))}</span>
@@ -82,7 +85,7 @@ function PosBillSlip({ b, shop, tax, copy }: { b: PosBill; shop: Shop; tax: PosT
         {b.tax > 0 && <div><dt>SGST</dt><dd>{inr(sgst)}</dd></div>}
         <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(b.total)}</dd></div>
       </dl>
-      <p className="bill-pay">{b.pay === "later" ? "PAY LATER" : `PAID · ${PAY_LABEL[b.pay]}`}</p>
+      <p className="bill-pay">{due ? "AMOUNT DUE · PLEASE PAY AT THE COUNTER" : b.pay === "later" ? "PAY LATER" : `PAID · ${PAY_LABEL[b.pay]}`}</p>
       {b.pay === "split" && <p className="bill-small">Cash {inr(b.cashAmount ?? 0)} · UPI {inr(b.upiAmount ?? 0)}</p>}
       {b.cashier && <p className="bill-small">Billed by {b.cashier}</p>}
       <p className="bill-foot">{tax.inclusive ? "Prices include GST. " : ""}Thank you for choosing Birch.<br />Visit again!</p>
@@ -98,6 +101,12 @@ function kotOf(b: PosBill): KotOrder {
     items: b.lines.filter((l) => !l.charge).map((l) => ({ id: l.key, name: l.name, variant_name: l.variantName, qty: l.qty, unit_price: l.unitPrice, addons: l.addons, note: null })),
   } as KotOrder;
 }
+
+/** The time a print job was asked for (only ever called from a button press, never while drawing the screen). */
+const stamp = () => Date.now();
+
+/** "Table 7" for a numbered table, the name as it is for anything else (12-B, a guest's name). */
+const tableName = (t: string) => (/^\d+$/.test(t) ? `Table ${t}` : t);
 
 /** The bill as a short WhatsApp message: lines, the money, and how it was paid. */
 function whatsappText(b: PosBill) {
@@ -151,6 +160,11 @@ export function Pos({ shop }: { shop: Shop }) {
   const [tabs, setTabs] = useState<Tab[]>([]); // tables left open: dishes ordered so far, kept on this device
   const [tabId, setTabId] = useState<string | null>(null); // the open table now on the bill, if any
   const [tabsOpen, setTabsOpen] = useState(false);
+  const [view, setView] = useState<"floor" | "order">("floor"); // the floor of tables, or the menu and bill
+  const [floorTable, setFloorTable] = useState<string | null>(null); // the table opened from the floor (null: a quick counter bill)
+  const [settleReceipt, setSettleReceipt] = useState(false); // print a paid receipt when settling a table whose bill was printed
+  const [kotWaiting, setKotWaiting] = useState(0); // kitchen tickets not yet sent to the server
+  const [clockNow, setClockNow] = useState(0); // for "25 min" on the floor; ticks every half minute
   const [voidAsk, setVoidAsk] = useState<{ bill: PosBill; reason: string; pin: string; error: string; busy: boolean } | null>(null);
   const voidBox = useRef<HTMLDivElement>(null);
   useFocusTrap(voidBox, Boolean(voidAsk), () => setVoidAsk(null));
@@ -233,6 +247,39 @@ export function Pos({ shop }: { shop: Shop }) {
       refreshLocal();
     }
   }, [refreshLocal]);
+
+  // Kitchen tickets made here go to the server for a kitchen screen on another device. Until then they stay on this laptop
+  // (a kitchen window on this laptop sees them anyway, and the printed slip is in the kitchen).
+  const kotSyncing = useRef(false);
+  const syncKots = useCallback(async () => {
+    const box = getKotOutbox();
+    setKotWaiting(box.length);
+    if (kotSyncing.current || !navigator.onLine || !box.length) return;
+    kotSyncing.current = true;
+    try {
+      const r = await withTimeout(pushTickets(box.slice(0, 50)), 15000);
+      if (r.ok) clearSent(r.keys);
+      else if (r.error === "signin") setAuthLost(true);
+    } catch {
+      /* no connection: tried again later */
+    } finally {
+      kotSyncing.current = false;
+      setKotWaiting(getKotOutbox().length);
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = setTimeout(() => setClockNow(Date.now()), 0);
+    const t = setInterval(() => setClockNow(Date.now()), 30000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => void syncKots(), 20000);
+    const first = setTimeout(() => void syncKots(), 2000);
+    window.addEventListener("online", syncKots);
+    return () => { clearInterval(t); clearTimeout(first); window.removeEventListener("online", syncKots); };
+  }, [syncKots]);
 
   useEffect(() => {
     const up = () => { setOnline(true); void sync(); void loadMenu(); };
@@ -384,27 +431,50 @@ export function Pos({ shop }: { shop: Shop }) {
   }
 
   /** Saves the sale, then prints what was chosen (guest bill, kitchen ticket, both) or sends the bill on WhatsApp. */
-  function makeBill(print: PrintChoice) {
-    if (!billLines.length || !counter) return;
-    if (billLines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return; }
-    if (needPin) { setPinAsk({ pin: "", error: "", busy: false }); return; }
-    if (pay === "later" && !name.trim() && !table.trim()) { setMsg("For pay later, add the guest's name or the table or room number, so the bill can be found when it is paid."); return; }
-    if (pay === "split" && !(cashPart > 0 && upiPart > 0)) { setMsg("For a split bill, type the cash amount: it must be more than 0 and less than the total."); return; }
+  /** The checks every bill needs before it is printed. Returns false (and says why) when something is missing. */
+  function billReady(): boolean {
+    if (!billLines.length || !counter) return false;
+    if (billLines.some((l) => !(l.unitPrice > 0))) { setMsg("A drink on this bill has no price. Remove it and add it again with its MRP."); return false; }
+    if (needPin) { setPinAsk({ pin: "", error: "", busy: false }); return false; }
     if (buyer.open && (buyer.gstin.trim() || buyer.name.trim())) {
       const gErr = gstinError(buyer.gstin);
-      if (gErr) { setMsg(gErr); return; }
-      if (buyer.name.trim().length < 2) { setMsg("Enter the company name for the GST invoice."); return; }
+      if (gErr) { setMsg(gErr); return false; }
+      if (buyer.name.trim().length < 2) { setMsg("Enter the company name for the GST invoice."); return false; }
     }
-    const digits = phone.replace(/\D/g, "").slice(-10);
-    if (print === "whatsapp" && digits.length !== 10) { setMsg("Type the guest's 10-digit WhatsApp number first."); return; }
-    // What the cashier changed from the menu, kept on the order so the owner can see it later.
-    const edits = billLines
+    return true;
+  }
+
+  /** What the cashier changed from the menu, kept on the order so the owner can see it later. */
+  function editsNote() {
+    return billLines
       .flatMap((l) => (l.charge ? [] : l.custom ? [`new item ${l.name} Rs ${inr(l.unitPrice)} x${l.qty}`] : l.was !== undefined && l.was !== l.unitPrice ? [`${l.name}${l.variantName ? ` (${l.variantName})` : ""} Rs ${inr(l.was)} to Rs ${inr(l.unitPrice)}`] : []))
       .concat(discount > 0 ? [`discount Rs ${inr(discount)}${overLimit ? (cfg.has_pin ? " (above the limit, manager PIN entered)" : " (above the limit)") : ""}`] : [])
       .join("; ");
-    const n = store.nextSeq(counter);
+  }
+
+  /** A kitchen ticket for the dishes not sent yet on this table: kept on the device, queued for the server, and printed. */
+  function makeTicket(fresh: PosLine[], round: number): KotTicket {
+    const t: KotTicket = { key: crypto.randomUUID(), kotNo: takeKotNo(counter), counter, table: table.trim(), guest: name.trim(), note: kitchenNote.trim(), round, at: new Date().toISOString(), lines: kotLines(fresh) };
+    addTicket(t);
+    setKotWaiting(getKotOutbox().length);
+    return t;
+  }
+
+  /**
+   * Saves the sale, then prints what was chosen (guest bill, kitchen ticket, both) or sends the bill on WhatsApp.
+   * `reuse` settles a table whose bill was already printed: the bill keeps its number and time. `tableKot` sends the dishes not
+   * yet in the kitchen as a small table ticket (instead of the full kitchen bill).
+   */
+  function makeBill(print: PrintChoice, opts: { reuse?: TabBill; tableKot?: boolean } = {}) {
+    if (!billReady()) return;
+    if (pay === "later" && !name.trim() && !table.trim()) { setMsg("For pay later, add the guest's name or the table or room number, so the bill can be found when it is paid."); return; }
+    if (pay === "split" && !(cashPart > 0 && upiPart > 0)) { setMsg("For a split bill, type the cash amount: it must be more than 0 and less than the total."); return; }
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    if (print === "whatsapp" && digits.length !== 10) { setMsg("Type the guest's 10-digit WhatsApp number first."); return; }
+    const edits = editsNote();
+    const id = opts.reuse ?? { no: billNo(counter, store.nextSeq(counter)), key: crypto.randomUUID(), at: new Date().toISOString() };
     const bill: PosBill = {
-      key: crypto.randomUUID(), billNo: billNo(counter, n), placedAt: new Date().toISOString(), orderType: type, table: type === "dine_in" ? table.trim() : "",
+      key: id.key, billNo: id.no, placedAt: id.at, orderType: type, table: type === "dine_in" ? table.trim() : "",
       name: name.trim(), pay, lines: billLines, ...totals, note: kitchenNote.trim(), edits,
       ...(pay === "split" ? { cashAmount: cashPart, upiAmount: upiPart } : {}), ...(cashier ? { cashier } : {}),
       ...(buyer.open && buyer.name.trim() ? { buyer: { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } } : {}),
@@ -414,15 +484,19 @@ export function Pos({ shop }: { shop: Shop }) {
     store.remember(bill);
     const fresh = unsentLines(foodLines);
     const partial = foodLines.some((l) => (l.sent ?? 0) > 0); // some dishes already went to the kitchen from an open table
-    const sendKot = print !== "guest" && print !== "whatsapp" && (!partial || fresh.length > 0);
+    const sendKot = !opts.tableKot && print !== "guest" && print !== "whatsapp" && print !== "none" && (!partial || fresh.length > 0);
+    // A table settled with dishes never sent to the kitchen: they go now, on a table ticket, so nothing is billed but not cooked.
+    const ticket = opts.tableKot && fresh.length ? makeTicket(fresh, (tabs.find((x) => x.id === tabId)?.kots ?? 0) + 1) : null;
     if (tabId) persistTabs(tabs.filter((x) => x.id !== tabId));
     setMsg("");
-    setToast(`Bill ${bill.billNo} saved · Rs ${inr(bill.total)}${print === "whatsapp" ? " · opening WhatsApp…" : " · printing…"}`);
+    const printsSomething = print !== "whatsapp" && (print !== "none" || ticket);
+    setToast(`${opts.reuse ? `Table ${bill.table || bill.name} settled · ` : ""}Bill ${bill.billNo} saved · Rs ${inr(bill.total)}${print === "whatsapp" ? " · opening WhatsApp…" : printsSomething ? " · printing…" : ""}`);
     clearOrder();
     setSvcOn(type === "dine_in" && cfg.service_pct > 0); setPackOn(type === "takeaway" && cfg.packing > 0);
     refreshLocal();
     if (print === "whatsapp") window.open(waHref(`91${digits}`, whatsappText(bill)), "_blank", "noopener");
-    else setPrinting({ bill, kotBill: partial ? { ...bill, lines: fresh } : undefined, guest: print !== "kot", kot: sendKot, copy: false, at: Date.now() });
+    else if (printsSomething) setPrinting({ bill, kotBill: partial ? { ...bill, lines: fresh } : undefined, guest: print === "both" || print === "guest", kot: sendKot, copy: false, at: stamp(), small: ticket ? [ticket] : undefined });
+    if (floorTable) { setFloorTable(null); setView("floor"); }
     void sync();
   }
 
@@ -430,36 +504,111 @@ export function Pos({ shop }: { shop: Shop }) {
     setTabs(next);
     saveTabs(next);
   }
-  /** A kitchen ticket for some dishes only (a table's new orders). It has its own running number, not a bill number. */
-  function ticketOf(ls: PosLine[], tableNo: string, guest: string): PosBill {
-    const sum = round2(ls.reduce((s, l) => s + lineTotal(l), 0));
-    return { key: "kot", billNo: `${counter}-${String(nextKot()).padStart(6, "0")}`, placedAt: new Date().toISOString(), orderType: type, table: tableNo, name: guest, pay: "later", lines: ls, subtotal: sum, tax: 0, total: sum, note: kitchenNote.trim() };
-  }
   function clearOrder() {
-    setLines([]); setTable(""); setName(""); setSheet(false); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash"); setBuyer({ open: false, name: "", gstin: "", address: "" });
+    setLines([]); setTable(""); setName(""); setSheet(false); setDiscKind("flat"); setDiscVal(""); setKitchenNote(""); setSplitCash(""); setPhone(""); setPinOk(false); setPay("cash"); setBuyer({ open: false, name: "", gstin: "", address: "" });
     setTabId(null); setSplitMode(false); setSplitKeys([]);
   }
   /** Keeps the order open on its table. With print, the dishes not sent before go to the kitchen on their own ticket. */
+  /** The table's order as kept on the device: dishes, note, discount, charges and company details, plus what it had before. */
+  function tableSnapshot(extra: Partial<Tab> = {}): Tab {
+    const had = tabs.find((x) => x.id === tabId);
+    return {
+      ...had, id: tabId ?? crypto.randomUUID(), table: table.trim(), name: name.trim(), note: kitchenNote.trim(), lines: foodLines, at: had?.at ?? new Date().toISOString(),
+      disc: discVal ? { kind: discKind, value: discVal } : undefined, svc: svcOn,
+      buyer: buyer.open && buyer.name.trim() ? { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } : undefined,
+      ...extra,
+    };
+  }
+
+  /** Keeps the order open on its table. With print, the dishes not sent before go to the kitchen on their own small ticket. */
   function holdTable(print: boolean) {
-    if (!foodLines.length) return;
+    if (!foodLines.length) {
+      // An emptied table that had an order is free again. One whose bill was printed asks first, and keeps the bill in today's list.
+      const had = tabs.find((x) => x.id === tabId);
+      if (had && !print) {
+        if (had.bill) dropTab(had);
+        else persistTabs(tabs.filter((x) => x.id !== tabId));
+      }
+      clearOrder();
+      if (floorTable) { setFloorTable(null); setView("floor"); }
+      return;
+    }
     if (!table.trim() && !name.trim()) { setMsg("Add the table number (or the guest's name) so the order can be found again."); return; }
     const fresh = unsentLines(foodLines);
     if (print && !fresh.length) { setMsg("Nothing new to send: every dish was already sent to the kitchen."); return; }
-    const saved: Tab = { id: tabId ?? crypto.randomUUID(), table: table.trim(), name: name.trim(), note: kitchenNote.trim(), lines: print ? markAllSent(foodLines) : foodLines, at: new Date().toISOString() };
+    const had = tabs.find((x) => x.id === tabId);
+    const round = (had?.kots ?? 0) + 1;
+    const ticket = print ? makeTicket(fresh, round) : null;
+    // The note went with this ticket; the next ticket starts without it.
+    const saved = tableSnapshot(print ? { lines: markAllSent(foodLines), kots: round, note: "" } : {});
     persistTabs([saved, ...tabs.filter((x) => x.id !== saved.id)]);
-    const ticket = print ? ticketOf(fresh, table.trim(), name.trim()) : null;
     clearOrder();
     setMsg("");
-    setToast(print ? `Table ${saved.table || saved.name} kept open · sending new dishes to the kitchen…` : `Table ${saved.table || saved.name} kept open`);
-    if (ticket) setPrinting({ bill: ticket, guest: false, kot: true, copy: false, at: Date.now() });
+    const label = saved.table ? (/^\d+$/.test(saved.table) ? `Table ${saved.table}` : saved.table) : saved.name;
+    setToast(ticket ? `KOT ${ticket.kotNo} for ${label} · printing…` : `${label} saved`);
+    if (ticket) setPrinting({ guest: false, kot: false, copy: false, at: stamp(), small: [ticket] });
+    if (floorTable) { setFloorTable(null); setView("floor"); }
+  }
+
+  /** Prints the bill for a table and keeps the table waiting for payment. Dishes not yet in the kitchen go on a ticket first. */
+  function printTableBill() {
+    if (!foodLines.length || !billReady()) return;
+    if (!table.trim() && !name.trim()) { setMsg("Add the table number (or the guest's name) so the bill can be found when it is paid."); return; }
+    const had = tabs.find((x) => x.id === tabId);
+    const fresh = unsentLines(foodLines);
+    const round = (had?.kots ?? 0) + 1;
+    const ticket = fresh.length ? makeTicket(fresh, round) : null;
+    const id: TabBill = had?.bill
+      ? { ...had.bill, total: totals.total, prints: had.bill.prints + 1 }
+      : { no: billNo(counter, store.nextSeq(counter)), key: crypto.randomUUID(), at: new Date().toISOString(), total: totals.total, prints: 1 };
+    const bill: PosBill = {
+      key: id.key, billNo: id.no, placedAt: id.at, orderType: "dine_in", table: table.trim(), name: name.trim(), pay: "later", lines: billLines, ...totals,
+      ...(cashier ? { cashier } : {}), ...(buyer.open && buyer.name.trim() ? { buyer: { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } } : {}),
+    };
+    const saved = tableSnapshot({ lines: ticket ? markAllSent(foodLines) : foodLines, bill: id, ...(ticket ? { kots: round, note: "" } : {}) });
+    persistTabs([saved, ...tabs.filter((x) => x.id !== saved.id)]);
+    clearOrder();
+    setMsg("");
+    setToast(`Bill ${id.no} for ${saved.table ? `table ${saved.table}` : saved.name} · Rs ${inr(id.total)} · printing…`);
+    setPrinting({ bill, guest: true, kot: false, copy: Boolean(had?.bill && had.bill.total === id.total), due: true, at: stamp(), small: ticket ? [ticket] : undefined });
+    setFloorTable(null);
+    setView("floor");
+  }
+
+  /** Opens a table from the floor: its running order, or a new order on a free table. */
+  function openTable(label: string, t?: Tab) {
+    if (lines.length && !floorTable) { setMsg("A quick bill is open. Finish it or clear it first, then open the table."); setView("order"); return; }
+    clearOrder();
+    if (t) {
+      setLines(t.lines); setTable(t.table); setName(t.name); setKitchenNote(t.note); setTabId(t.id);
+      setDiscKind(t.disc?.kind ?? "flat"); setDiscVal(t.disc?.value ?? "");
+      setSvcOn(t.svc ?? cfg.service_pct > 0); setPackOn(false);
+      if (t.buyer) setBuyer({ open: true, ...t.buyer });
+    } else {
+      setTable(label);
+      setSvcOn(cfg.service_pct > 0); setPackOn(false);
+    }
+    setType("dine_in");
+    setPay("cash");
+    setSettleReceipt(false);
+    setFloorTable(t?.table || label);
+    setView("order");
+  }
+
+  /** Back to the floor. A table's dishes are kept on the table (not sent to the kitchen until KOT is pressed). */
+  function backToFloor() {
+    if (floorTable) holdTable(false);
+    else setView("floor");
   }
   function openTab(t: Tab) {
-    if (lines.length) { setMsg("Finish or keep the order on the bill first, then open the table."); setTabsOpen(false); setSheet(true); return; }
-    setLines(t.lines); setTable(t.table); setName(t.name); setKitchenNote(t.note); setType("dine_in"); setTabId(t.id);
-    setTabsOpen(false); setSheet(true); setMsg("");
+    if (lines.length && !floorTable) { setMsg("Finish or keep the order on the bill first, then open the table."); setTabsOpen(false); setSheet(true); return; }
+    if (floorTable) holdTable(false); // the table on screen is kept as it is
+    setTabsOpen(false); setMsg("");
+    openTable(t.table || t.name || "Guest", t);
   }
   /** Adds another open table's dishes to the bill now on screen (two tables become one bill). */
   function mergeTab(t: Tab) {
+    if (t.bill) { setMsg(`The bill for ${t.table ? `table ${t.table}` : t.name} is already printed. Settle it, or open it and add the dishes there.`); setTabsOpen(false); return; }
     setLines((ls) => mergeLines(ls, t.lines));
     if (!table.trim()) setTable(t.table);
     persistTabs(tabs.filter((x) => x.id !== t.id));
@@ -471,8 +620,11 @@ export function Pos({ shop }: { shop: Shop }) {
     persistTabs(tabs.map((x) => (x.id === t.id ? { ...x, table: to.trim().slice(0, 20) } : x)));
   }
   function dropTab(t: Tab) {
-    if (!window.confirm(`Throw away the open order for ${t.table ? `table ${t.table}` : t.name || "this guest"}? Dishes already sent to the kitchen will not be billed.`)) return;
+    if (!window.confirm(`Throw away the open order for ${t.table ? `table ${t.table}` : t.name || "this guest"}? Dishes already sent to the kitchen will not be billed.${t.bill ? ` Bill ${t.bill.no} was printed: it is kept in today's list as cancelled.` : ""}`)) return;
+    // A printed bill number is never lost: it stays in today's list, marked cancelled, so a gap in the numbers is explained.
+    if (t.bill) store.remember({ key: t.bill.key, billNo: t.bill.no, placedAt: t.bill.at, orderType: "dine_in", table: t.table, name: t.name, pay: "later", lines: t.lines, ...priceBill(t.lines, tax), voided: "Table cleared after the bill was printed" });
     persistTabs(tabs.filter((x) => x.id !== t.id));
+    refreshLocal();
   }
   /** Split the bill: the ticked dishes move to a new open table, which is billed on its own. */
   function splitOut() {
@@ -509,6 +661,10 @@ export function Pos({ shop }: { shop: Shop }) {
     setCounter(c);
   }
 
+  const curTab = tabs.find((x) => x.id === tabId);
+  const unsentCount = unsentLines(foodLines).reduce((n, l) => n + l.qty, 0);
+  const floor = floorTables(cfg.tables ?? 30, tabs);
+
   if (!ready) return <p className="p-6 text-muted">Loading…</p>;
 
   if (!validCounter(counter))
@@ -530,9 +686,10 @@ export function Pos({ shop }: { shop: Shop }) {
   const billPanel = (
     <>
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="display text-2xl">Bill</h2>
+        <h2 className="display text-2xl">{floorTable ? tableName(floorTable) : "Bill"}</h2>
         <div className="flex items-center gap-2">
-          {lines.length > 0 && <button onClick={() => { setLines([]); setDiscVal(""); setKitchenNote(""); }} className="min-h-11 px-2 text-sm text-muted underline">Clear</button>}
+          {lines.length > 0 && !floorTable && <button onClick={() => { setLines([]); setDiscVal(""); setKitchenNote(""); }} className="min-h-11 px-2 text-sm text-muted underline">Clear</button>}
+          {floorTable && <button onClick={backToFloor} className={`${btn} border border-border`}>Tables</button>}
           <button onClick={() => setSheet(false)} className={`${btn} border border-border lg:hidden`}>Back to menu</button>
         </div>
       </div>
@@ -592,11 +749,19 @@ export function Pos({ shop }: { shop: Shop }) {
             <textarea value={kitchenNote} onChange={(e) => setKitchenNote(e.target.value)} maxLength={200} rows={2} placeholder="Note for the kitchen (optional), e.g. less spicy" aria-label="Note for the kitchen" className="rounded-xl border border-border bg-background px-3 py-2 text-base" />
           </div>
         )}
+        {floorTable && (
+          <div className="mb-2 rounded-xl bg-background px-3 py-2 text-xs">
+            {curTab?.kots ? <span className="font-semibold text-veg">{curTab.kots} KOT{curTab.kots > 1 ? "s" : ""} sent to the kitchen. </span> : <span>No KOT sent yet. </span>}
+            {unsentCount > 0 && <span className="font-semibold text-brand">{unsentCount} new dish{unsentCount > 1 ? "es" : ""} not sent yet. </span>}
+            {curTab?.bill && <span className="font-semibold">Bill {curTab.bill.no} printed{curTab.bill.total !== totals.total ? " (dishes changed since, print it again)" : ""}. </span>}
+          </div>
+        )}
+        {floorTable && <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">Payment, when the guest pays</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button className={seg(type === "dine_in")} onClick={() => chooseType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>
-          <button className={seg(type === "takeaway")} onClick={() => chooseType("takeaway")} aria-pressed={type === "takeaway"}>Takeaway</button>
-          {type === "dine_in" && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no. (optional)" maxLength={20} inputMode="numeric" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" aria-label="Table number" />}
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className={`min-h-11 rounded-xl border border-border bg-background px-3 text-base ${type === "takeaway" ? "col-span-2" : ""}`} aria-label="Guest name" />
+          {!floorTable && <button className={seg(type === "dine_in")} onClick={() => chooseType("dine_in")} aria-pressed={type === "dine_in"}>Dine in</button>}
+          {!floorTable && <button className={seg(type === "takeaway")} onClick={() => chooseType("takeaway")} aria-pressed={type === "takeaway"}>Takeaway</button>}
+          {type === "dine_in" && !floorTable && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no. (optional)" maxLength={20} inputMode="numeric" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" aria-label="Table number" />}
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className={`min-h-11 rounded-xl border border-border bg-background px-3 text-base ${type === "takeaway" || floorTable ? "col-span-2" : ""}`} aria-label="Guest name" />
           <button className={seg(pay === "cash")} onClick={() => setPay("cash")} aria-pressed={pay === "cash"}>Cash</button>
           <button className={seg(pay === "upi")} onClick={() => setPay("upi")} aria-pressed={pay === "upi"}>UPI</button>
           <button className={seg(pay === "split")} onClick={() => setPay("split")} aria-pressed={pay === "split"}>Cash + UPI</button>
@@ -631,6 +796,28 @@ export function Pos({ shop }: { shop: Shop }) {
           <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9+ ]/g, ""))} inputMode="tel" maxLength={16} placeholder="Guest WhatsApp number (optional, not saved)" aria-label="Guest WhatsApp number" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" />
         </div>
         {msg && <p role="alert" className="mt-2 text-sm font-semibold text-nonveg">{msg}</p>}
+        {floorTable ? (
+          <div className="mt-3 grid gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button disabled={!unsentCount} onClick={() => holdTable(true)} className={`${btn} min-h-14 bg-espresso text-base text-[#fbf6ef]`}>KOT{unsentCount ? ` · ${unsentCount} new` : ""}</button>
+              <button disabled={!lines.length} onClick={printTableBill} className={`${btn} min-h-14 border-2 border-brand text-base text-brand`}>{curTab?.bill ? "Print bill again" : "Print bill"}</button>
+            </div>
+            <p className="text-xs text-muted">KOT sends the new dishes to the kitchen. Print bill gives the guest the bill; the table then waits for payment. You can still add dishes after either.</p>
+            {curTab?.bill && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={settleReceipt} onChange={(e) => setSettleReceipt(e.target.checked)} />Print a paid receipt when settling</label>}
+            <button disabled={!lines.length} onClick={() => makeBill(curTab?.bill && !settleReceipt ? "none" : "guest", { reuse: curTab?.bill, tableKot: true })} className={`${btn} min-h-14 w-full bg-brand text-base text-brand-foreground`}>
+              {lines.length ? `Settle · ${pay === "later" ? "pay later" : PAY_LABEL[pay].toLowerCase()} · Rs ${inr(totals.total)}` : "Add dishes to this table"}
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => holdTable(false)} className={`${btn} min-h-12 border border-border`}>Save, back to tables</button>
+              {splitMode ? (
+                <button onClick={splitOut} disabled={!splitKeys.length} className={`${btn} min-h-12 border border-brand bg-brand/10 text-brand`}>Move ticked dishes</button>
+              ) : (
+                <button onClick={() => { setSplitMode(true); setSplitKeys([]); }} disabled={lines.length < 2} className={`${btn} min-h-12 border border-border`}>Split bill</button>
+              )}
+            </div>
+            {splitMode && <button onClick={() => { setSplitMode(false); setSplitKeys([]); }} className="min-h-11 text-sm text-muted underline">Cancel split</button>}
+          </div>
+        ) : (<>
         {lines.length > 0 && (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button onClick={() => holdTable(true)} className={`${btn} min-h-12 border border-brand text-brand`}>Send to kitchen, keep table open</button>
@@ -651,6 +838,7 @@ export function Pos({ shop }: { shop: Shop }) {
           <button disabled={!lines.length} onClick={() => makeBill("kot")} className={`${btn} min-h-12 border border-brand text-brand`}>Kitchen bill only</button>
         </div>
         <button disabled={!lines.length} onClick={() => makeBill("whatsapp")} className={`${btn} mt-2 min-h-12 w-full border border-border`}>Save and send the bill on WhatsApp</button>
+        </>)}
       </div>
     </>
   );
@@ -664,7 +852,11 @@ export function Pos({ shop }: { shop: Shop }) {
           <b className="rounded-lg bg-brand px-2.5 py-1 text-sm text-brand-foreground">Counter {counter}</b>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-veg/15 text-veg" : "bg-nonveg/15 text-nonveg"}`} role="status">{online ? "Online" : "Offline · bills are saved here"}</span>
           {waiting > 0 && <button onClick={() => void sync()} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">{waiting} waiting to send · Send now</button>}
-          <div className="ml-auto flex items-center gap-2">
+          {kotWaiting > 0 && online && <span className="rounded-full bg-gold/20 px-3 py-1 text-xs font-semibold">{kotWaiting} KOT waiting to reach the kitchen screen</span>}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button onClick={() => (view === "order" && floorTable ? backToFloor() : setView("floor"))} aria-pressed={view === "floor"} className={`min-h-11 rounded-full border px-3 text-xs font-semibold ${view === "floor" ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>Tables</button>
+            <button onClick={() => { if (floorTable) backToFloor(); setFloorTable(null); setView("order"); }} aria-pressed={view === "order" && !floorTable} className={`min-h-11 rounded-full border px-3 text-xs font-semibold ${view === "order" && !floorTable ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>Quick bill</button>
+            <a href="/kitchen/kots" target="birch-kitchen" className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-xs font-semibold">Kitchen tickets</a>
             <button onClick={() => setTabsOpen(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Open tables{tabs.length ? ` (${tabs.length})` : ""}</button>
             <button onClick={() => setBillsOpen(true)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Today: {today.n} bills · Rs {inr(today.total)}</button>
             <PrinterSettings className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold" />
@@ -685,7 +877,38 @@ export function Pos({ shop }: { shop: Shop }) {
         )}
         {!online && stale && <p className="border-b border-border bg-gold/20 px-4 py-1.5 text-center text-xs">Menu and prices last updated {when.format(new Date(menuAt))}. Bills use these prices until the internet is back.</p>}
 
-        {!menu ? (
+        {msg && view === "floor" && <p role="alert" className="border-b border-nonveg/30 bg-nonveg/10 px-4 py-2 text-sm font-semibold text-nonveg">{msg}</p>}
+        {view === "floor" ? (
+          <section aria-label="Tables" className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-border bg-surface" />Free</span>
+              <span className="inline-flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-brand" />Running · {floor.filter((f) => tableState(f.tab) === "running").length}</span>
+              <span className="inline-flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-gold" />Bill printed, waiting for payment · {floor.filter((f) => tableState(f.tab) === "billed").length}</span>
+              <span className="ml-auto text-muted">Tap a table to take its order. To change the number of tables: Admin, Counter and billing.</span>
+            </div>
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10">
+              {floor.map((f) => {
+                const st = tableState(f.tab);
+                const amt = f.tab ? (f.tab.bill?.total ?? priceBill(f.tab.lines, tax).total) : 0;
+                const mins = f.tab ? Math.max(0, Math.floor((clockNow - Date.parse(f.tab.at)) / 60000)) : 0;
+                return (
+                  <li key={f.tab?.id ?? f.label}>
+                    <button onClick={() => openTable(f.label, f.tab)} aria-label={`${tableName(f.label)}: ${st === "free" ? "free" : st === "running" ? `running, Rs ${inr(amt)}` : `bill printed, Rs ${inr(amt)} to pay`}`}
+                      className={`flex min-h-24 w-full flex-col justify-between rounded-2xl border-2 p-2.5 text-left transition active:scale-[0.97] ${st === "free" ? "border-border bg-surface" : st === "running" ? "border-brand bg-brand text-brand-foreground" : "border-gold bg-gold/30"}`}>
+                      <span className="display text-3xl leading-none">{/^\d+$/.test(f.label) ? f.label : <span className="text-lg">{f.label}</span>}</span>
+                      {st === "free" ? <span className="text-xs text-muted">Free</span> : (
+                        <span className="text-xs font-semibold leading-tight tabular-nums">
+                          Rs {inr(amt)}<span className="block font-normal opacity-80">{st === "billed" ? `Bill ${f.tab?.bill?.no.split("-")[1].replace(/^0+/, "")} · settle` : `${mins} min · ${f.tab?.kots ?? 0} KOT`}</span>
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!menu && <p className="mt-4 text-center text-sm text-muted">{online ? "Loading the menu…" : "No menu on this device yet. Connect to the internet once to load it."}</p>}
+          </section>
+        ) : !menu ? (
           <p className="p-8 text-center text-muted">{online ? "Loading the menu…" : "No menu on this device yet. Connect to the internet once to load it."}</p>
         ) : (
           <div className="flex min-h-0 flex-1">
@@ -734,7 +957,7 @@ export function Pos({ shop }: { shop: Shop }) {
           </div>
         )}
 
-        {menu && !sheet && (
+        {menu && !sheet && view === "order" && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
             <button onClick={() => setSheet(true)} disabled={!lines.length} className="flex min-h-14 w-full items-center justify-between rounded-xl bg-brand px-5 text-base font-semibold text-brand-foreground transition active:scale-95 disabled:opacity-40">
               <span>{lines.length ? `View bill · ${count} item${count > 1 ? "s" : ""}` : "Tap dishes to start a bill"}</span>
@@ -936,8 +1159,9 @@ export function Pos({ shop }: { shop: Shop }) {
 
       {printing && (
         <div className="hidden print:block">
-          {printing.guest && <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} />}
-          {printing.kot && <Kot o={kotOf(printing.kotBill ?? printing.bill)} printedAt={printing.at} />}
+          {printing.small?.map((t) => <SmallKot key={t.key} t={t} />)}
+          {printing.guest && printing.bill && <PosBillSlip b={printing.bill} shop={shop} tax={tax} copy={printing.copy} due={printing.due} />}
+          {printing.kot && printing.bill && <Kot o={kotOf(printing.kotBill ?? printing.bill)} printedAt={printing.at} />}
         </div>
       )}
     </>

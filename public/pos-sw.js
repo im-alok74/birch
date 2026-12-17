@@ -3,7 +3,7 @@
 // Keeps the counter billing and kitchen screens working with no internet. It only touches /kitchen/pos, /kitchen and the site's own script and
 // style files; every other request goes straight to the network as normal. Bills themselves are saved by the page.
 const CACHE = "birch-pos-v3";
-const PAGES = ["/kitchen/pos", "/kitchen"];
+const PAGES = ["/kitchen/pos", "/kitchen", "/kitchen/kots"];
 
 // Every deploy brings new script files, and the old ones are never asked for again. Keep the newest few hundred so the
 // cache cannot grow without end on a phone or the kitchen tablet. Saved pages (not under /_next/static) are kept.

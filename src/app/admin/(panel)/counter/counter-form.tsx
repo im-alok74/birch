@@ -33,6 +33,7 @@ export function CounterForm({ config }: { config: CounterConfig }) {
       <section className={`${card} grid gap-4 md:grid-cols-2`}>
         <h2 className="display text-xl md:col-span-2">Kitchen and staff</h2>
         {num("late_minutes", "Late order alert (minutes)", "An order waiting longer than this turns red on the kitchen screen.", config.late_minutes)}
+        {num("tables", "Tables on the floor", "How many tables the counter's Tables screen shows (1 to 200).", config.tables)}
         <label className="block text-sm font-medium">
           Cashier names
           <input name="cashiers" defaultValue={config.cashiers.join(", ")} placeholder="Ravi, Sunita, Imran" className={`${input} mt-1`} />
