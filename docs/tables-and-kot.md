@@ -36,6 +36,13 @@ The up arrow next to Total opens subtotal, discount, service and packing charge,
 name, mobile, the order comment for the kitchen and the company GST bill. Split bill, Move table, Quick bill, New item and Change
 price were taken out so the screen matches Petpooja's basic flow.
 
+## Back button and Exit POS
+
+Once the counter is open, the browser's (or phone's) Back button stays inside the POS, because the website behind it needs the
+internet: Back closes an open window, goes from a table's bill to Table View, and on Table View asks "Exit POS?". The only way
+out is **Exit POS** (top left), which asks first and says when the laptop is offline. A table on screen keeps its order; a Pick
+Up order that was not saved or held is flagged before leaving.
+
 ## Kitchen
 
 - Make a kitchen login in Admin, Staff: type an ID such as `kitchen1`, a password, role Kitchen. The kitchen signs in with that ID
