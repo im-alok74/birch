@@ -1,7 +1,7 @@
 "use client";
 import { startTransition, useActionState } from "react";
 import { btn, card, input } from "@/components/admin/ui";
-import type { CounterConfig } from "@/lib/pos-config";
+import { sectionsText, type CounterConfig } from "@/lib/pos-config";
 import { saveCounter, type FormState } from "./actions";
 
 export function CounterForm({ config }: { config: CounterConfig }) {
@@ -34,6 +34,15 @@ export function CounterForm({ config }: { config: CounterConfig }) {
         <h2 className="display text-xl md:col-span-2">Kitchen and staff</h2>
         {num("late_minutes", "Late order alert (minutes)", "An order waiting longer than this turns red on the kitchen screen.", config.late_minutes)}
         {num("tables", "Tables on the floor", "How many tables the counter's Tables screen shows (1 to 200).", config.tables)}
+        <label className="block text-sm font-medium">
+          Floor sections
+          <input name="sections" defaultValue={sectionsText(config.sections)} placeholder="AC 1-12, Garden 13-24, Family 25-30" className={`${input} mt-1`} />
+          <span className="mt-1 block text-xs font-normal text-muted">Optional. Groups the tables on the Tables screen, as on Petpooja. A name and a range of table numbers, separated by commas.</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="round_off" defaultChecked={config.round_off} className="h-5 w-5" />
+          Round off bills to the nearest rupee
+        </label>
         <label className="block text-sm font-medium">
           Cashier names
           <input name="cashiers" defaultValue={config.cashiers.join(", ")} placeholder="Ravi, Sunita, Imran" className={`${input} mt-1`} />

@@ -23,9 +23,10 @@ type Shop = { name: string; address: string; phone: string; gstin: string; fssai
 type Item = PosMenu["categories"][number]["items"][number];
 type Printing = { bill?: PosBill; kotBill?: PosBill; guest: boolean; kot: boolean; copy: boolean; at: number; small?: KotTicket[]; due?: boolean };
 type PrintChoice = "both" | "guest" | "kot" | "whatsapp" | "none";
-const PAY_LABEL = { cash: "CASH", upi: "UPI", split: "CASH + UPI", later: "PAY LATER" } as const;
+const PAY_LABEL = { cash: "CASH", upi: "UPI", card: "CARD", split: "CASH + UPI", later: "PAY LATER" } as const;
 // The words on the payment buttons are Petpooja's, which the manager already uses: Part is a split payment, Due is pay later.
-const PAY_BUTTON = { cash: "Cash", upi: "UPI", split: "Part", later: "Due" } as const;
+const PAY_BUTTON = { cash: "Cash", upi: "UPI", card: "Card", split: "Part", later: "Due" } as const;
+type PayMode = keyof typeof PAY_BUTTON;
 // Table colours as on Petpooja's floor: blank, running (blue), running KOT (yellow), printed (green).
 const TABLE_LOOK: Record<TableState, { card: string; name: string; dot: string }> = {
   free: { card: "border-dashed border-border bg-surface", name: "Blank table", dot: "border border-dashed border-border bg-surface" },
@@ -92,6 +93,7 @@ function PosBillSlip({ b, shop, tax, copy, due = false }: { b: PosBill; shop: Sh
         {(b.discount ?? 0) > 0 && <div><dt>Discount</dt><dd>-{inr(b.discount ?? 0)}</dd></div>}
         {b.tax > 0 && <div><dt>CGST</dt><dd>{inr(cgst)}</dd></div>}
         {b.tax > 0 && <div><dt>SGST</dt><dd>{inr(sgst)}</dd></div>}
+        {(b.roundOff ?? 0) !== 0 && <div><dt>Round off</dt><dd>{(b.roundOff ?? 0) > 0 ? "+" : ""}{inr(b.roundOff ?? 0)}</dd></div>}
         <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(b.total)}</dd></div>
       </dl>
       <p className="bill-pay">{due ? "AMOUNT DUE · PLEASE PAY AT THE COUNTER" : b.pay === "later" ? "PAY LATER" : `PAID · ${PAY_LABEL[b.pay]}`}</p>
@@ -124,6 +126,7 @@ function whatsappText(b: PosBill) {
   L.push("", `Subtotal Rs ${inr(b.subtotal)}`);
   if ((b.discount ?? 0) > 0) L.push(`Discount -Rs ${inr(b.discount ?? 0)}`);
   if (b.tax > 0) L.push(`GST Rs ${inr(b.tax)}`);
+  if (b.roundOff) L.push(`Round off ${b.roundOff > 0 ? "+" : ""}${inr(b.roundOff)}`);
   L.push(`*Total Rs ${inr(b.total)}*`, b.pay === "later" ? "Payment pending" : `Paid (${PAY_LABEL[b.pay].toLowerCase()})`, "", "Thank you for choosing Birch!");
   return L.join("\n");
 }
@@ -145,7 +148,7 @@ export function Pos({ shop }: { shop: Shop }) {
   const [type, setType] = useState<"dine_in" | "takeaway">("dine_in");
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
-  const [pay, setPay] = useState<"cash" | "upi" | "split" | "later">("cash");
+  const [pay, setPay] = useState<PayMode>("cash");
   const [splitCash, setSplitCash] = useState("");
   const [svcOn, setSvcOn] = useState(false);
   const [packOn, setPackOn] = useState(false);
@@ -173,7 +176,7 @@ export function Pos({ shop }: { shop: Shop }) {
   const [floorTable, setFloorTable] = useState<string | null>(null); // the table opened from the floor (null: a quick counter bill)
   const [settleReceipt, setSettleReceipt] = useState(false); // print a paid receipt when settling a table whose bill was printed
   const [kotWaiting, setKotWaiting] = useState(0); // kitchen tickets not yet sent to the server
-  const [settleAsk, setSettleAsk] = useState<{ tab: Tab; pay: "cash" | "upi" | "split" | "later"; cash: string; given: string; receipt: boolean; error: string } | null>(null);
+  const [settleAsk, setSettleAsk] = useState<{ tab: Tab; pay: PayMode; cash: string; given: string; receipt: boolean; error: string } | null>(null);
   const settleBox = useRef<HTMLDivElement>(null);
   useFocusTrap(settleBox, Boolean(settleAsk), () => setSettleAsk(null));
   const [clockNow, setClockNow] = useState(0); // for "25 min" on the floor; ticks every half minute
@@ -345,7 +348,11 @@ export function Pos({ shop }: { shop: Shop }) {
     return out;
   }, [svcOn, packOn, cfg.service_pct, cfg.packing, foodLines.length, subtotalNow, discount]);
   const billLines = useMemo(() => [...foodLines, ...chargeLines], [foodLines, chargeLines]);
-  const totals = useMemo(() => priceBill(billLines, tax, discount), [billLines, tax, discount]);
+  // Card and round off appear once the database can take them (update 0043); round off can be switched off in Admin.
+  const canCard = Boolean(menu?.features?.card);
+  const rounding = Boolean(menu?.features?.round_off && cfg.round_off);
+  const payModes: PayMode[] = canCard ? ["cash", "upi", "card", "split", "later"] : ["cash", "upi", "split", "later"];
+  const totals = useMemo(() => priceBill(billLines, tax, discount, rounding), [billLines, tax, discount, rounding]);
   const discPct = subtotalNow > 0 ? (discount / subtotalNow) * 100 : 0;
   const overLimit = discount > 0 && discPct > cfg.discount_limit_pct + 0.001;
   const needPin = overLimit && cfg.has_pin && !pinOk; // above the limit, and a manager PIN exists but has not been entered
@@ -370,9 +377,10 @@ export function Pos({ shop }: { shop: Shop }) {
     const paid = list.filter((b) => b.pay !== "later");
     const cash = paid.reduce((s, b) => s + (b.pay === "cash" ? b.total : b.pay === "split" ? b.cashAmount ?? 0 : 0), 0);
     const upi = paid.reduce((s, b) => s + (b.pay === "upi" ? b.total : b.pay === "split" ? b.upiAmount ?? 0 : 0), 0);
+    const card = paid.reduce((s, b) => s + (b.pay === "card" ? b.total : 0), 0);
     const all = list.flatMap((b) => b.lines);
     return {
-      voids: day.length - list.length, n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: round2(cash), upi: round2(upi),
+      voids: day.length - list.length, n: list.length, total: list.reduce((s, b) => s + b.total, 0), cash: round2(cash), upi: round2(upi), card: round2(card),
       later: round2(list.filter((b) => b.pay === "later").reduce((s, b) => s + b.total, 0)),
       discounts: round2(list.reduce((s, b) => s + (b.discount ?? 0), 0)),
       priceChanges: all.filter((l) => !l.charge && !l.custom && l.was !== undefined && l.was !== l.unitPrice).length,
@@ -706,7 +714,16 @@ export function Pos({ shop }: { shop: Shop }) {
 
   const curTab = tabs.find((x) => x.id === tabId);
   const unsentCount = unsentLines(foodLines).reduce((n, l) => n + l.qty, 0);
-  const floor = floorTables(cfg.tables ?? 30, tabs);
+  const floor = floorTables(Math.max(cfg.tables ?? 30, ...(cfg.sections ?? []).map((x) => x.to)), tabs);
+  // Floor areas (AC, Garden...) set in Admin, as on Petpooja; tables in no area are listed last under "Other".
+  const floorGroups = (() => {
+    const secs = cfg.sections ?? [];
+    if (!secs.length) return [{ name: "", tables: floor }];
+    const inSec = (f: (typeof floor)[number], x: { from: number; to: number }) => /^\d+$/.test(f.label) && Number(f.label) >= x.from && Number(f.label) <= x.to;
+    const groups = secs.map((x) => ({ name: x.name, tables: floor.filter((f) => inSec(f, x)) }));
+    const rest = floor.filter((f) => !secs.some((x) => inSec(f, x)));
+    return rest.length ? [...groups, { name: "Other", tables: rest }] : groups;
+  })();
 
   if (!ready) return <p className="p-6 text-muted">Loading…</p>;
 
@@ -766,6 +783,7 @@ export function Pos({ shop }: { shop: Shop }) {
             {chargeLines.map((c) => <div key={c.key} className="flex justify-between"><dt className="text-muted">{c.name}</dt><dd className="tabular-nums">{inr(c.unitPrice)}</dd></div>)}
             {totals.discount > 0 && <div className="flex justify-between"><dt className="text-muted">Discount</dt><dd className="tabular-nums">-{inr(totals.discount)}</dd></div>}
             {totals.tax > 0 && <div className="flex justify-between"><dt className="text-muted">GST {tax.gst_percent}%{tax.inclusive ? " (included)" : ""}</dt><dd className="tabular-nums">{inr(totals.tax)}</dd></div>}
+            {totals.roundOff !== 0 && <div className="flex justify-between"><dt className="text-muted">Round off</dt><dd className="tabular-nums">{totals.roundOff > 0 ? "+" : ""}{inr(totals.roundOff)}</dd></div>}
             <div className="flex justify-between pt-1 text-xl font-bold"><dt>Total</dt><dd className="tabular-nums">Rs {inr(totals.total)}</dd></div>
           </dl>
         )}
@@ -805,7 +823,7 @@ export function Pos({ shop }: { shop: Shop }) {
           {!floorTable && <button className={seg(type === "takeaway")} onClick={() => chooseType("takeaway")} aria-pressed={type === "takeaway"}>Pick Up</button>}
           {type === "dine_in" && !floorTable && <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="Table no. (optional)" maxLength={20} inputMode="numeric" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" aria-label="Table number" />}
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" maxLength={60} className={`min-h-11 rounded-xl border border-border bg-background px-3 text-base ${type === "takeaway" || floorTable ? "col-span-2" : ""}`} aria-label="Guest name" />
-          {(["cash", "upi", "split", "later"] as const).map((m) => <button key={m} className={seg(pay === m)} onClick={() => setPay(m)} aria-pressed={pay === m}>{PAY_BUTTON[m]}{m === "split" ? " (Cash + UPI)" : m === "later" ? " (pay later)" : ""}</button>)}
+          {payModes.map((m) => <button key={m} className={seg(pay === m)} onClick={() => setPay(m)} aria-pressed={pay === m}>{PAY_BUTTON[m]}{m === "split" ? " (Cash + UPI)" : m === "later" ? " (pay later)" : ""}</button>)}
         </div>
         {pay === "split" && (
           <div className="mt-2 grid grid-cols-2 items-center gap-2">
@@ -928,8 +946,11 @@ export function Pos({ shop }: { shop: Shop }) {
               ))}
               <span className="ml-auto text-muted">Tap a table to order. Tap a green table to settle.</span>
             </div>
+            {floorGroups.map((g) => (
+            <div key={g.name} className="mb-4">
+            {g.name && <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wider text-muted">{g.name}</h3>}
             <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10">
-              {floor.map((f) => {
+              {g.tables.map((f) => {
                 const st = tableState(f.tab);
                 const amt = f.tab ? (st === "billed" ? f.tab.bill!.total : priceBill(f.tab.lines, tax).total) : 0;
                 const mins = f.tab ? Math.max(0, Math.floor((clockNow - Date.parse(f.tab.at)) / 60000)) : 0;
@@ -954,6 +975,8 @@ export function Pos({ shop }: { shop: Shop }) {
                 );
               })}
             </ul>
+            </div>
+            ))}
             {!menu && <p className="mt-4 text-center text-sm text-muted">{online ? "Loading the menu…" : "No menu on this device yet. Connect to the internet once to load it."}</p>}
           </section>
         ) : !menu ? (
@@ -1140,8 +1163,8 @@ export function Pos({ shop }: { shop: Shop }) {
                 <p className="mt-1 text-sm text-muted">Bill {doc.billNo} · printed {clock.format(new Date(doc.placedAt))}</p>
                 <p className="mt-3 text-3xl font-bold tabular-nums">₹{inr(doc.total)}</p>
                 <p className="mt-3 text-xs font-bold uppercase tracking-wider text-muted">Payment mode</p>
-                <div className="mt-1 grid grid-cols-4 gap-2">
-                  {(["cash", "upi", "split", "later"] as const).map((m) => <button key={m} className={seg(settleAsk.pay === m)} onClick={() => setSettleAsk({ ...settleAsk, pay: m, error: "" })} aria-pressed={settleAsk.pay === m}>{PAY_BUTTON[m]}</button>)}
+                <div className={`mt-1 grid gap-2 ${payModes.length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
+                  {payModes.map((m) => <button key={m} className={seg(settleAsk.pay === m)} onClick={() => setSettleAsk({ ...settleAsk, pay: m, error: "" })} aria-pressed={settleAsk.pay === m}>{PAY_BUTTON[m]}</button>)}
                 </div>
                 {settleAsk.pay === "cash" && (
                   <label className="mt-3 flex items-center gap-2 text-sm">Customer paid ₹
@@ -1224,7 +1247,7 @@ export function Pos({ shop }: { shop: Shop }) {
                   return <p className={`mt-2 rounded-xl px-3 py-2 font-semibold ${diff === 0 ? "bg-veg/10 text-veg" : "bg-nonveg/10 text-nonveg"}`}>Expected Rs {inr(expected)} · counted Rs {inr(Number(cashCounted))} · {diff === 0 ? "matches" : diff > 0 ? `Rs ${inr(diff)} extra` : `Rs ${inr(-diff)} short`}</p>;
                 })()}
                 <ul className="mt-2 grid gap-1 text-xs text-muted">
-                  <li>Bills: {today.n} · cancelled: {today.voids} · UPI Rs {inr(today.upi)} · left to pay Rs {inr(today.later)}</li>
+                  <li>Bills: {today.n} · cancelled: {today.voids} · UPI Rs {inr(today.upi)}{today.card > 0 ? ` · card Rs ${inr(today.card)}` : ""} · left to pay Rs {inr(today.later)}</li>
                   <li>Discounts given: Rs {inr(today.discounts)} · prices changed: {today.priceChanges} · new items typed in: {today.newItems}</li>
                 </ul>
               </details>

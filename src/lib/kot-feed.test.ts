@@ -54,3 +54,12 @@ describe("floor", () => {
     expect(floorTables(500, [])).toHaveLength(200);
   });
 });
+
+describe("floor sections", () => {
+  it("reads areas typed by the owner", async () => {
+    const { parseSections, sectionsText } = await import("./pos-config");
+    const s = parseSections("AC 1-12, Garden: 13-24\nFamily 30-25, Terrace 31, nonsense, Roof 0-3");
+    expect(s).toEqual([{ name: "AC", from: 1, to: 12 }, { name: "Garden", from: 13, to: 24 }, { name: "Family", from: 25, to: 30 }, { name: "Terrace", from: 31, to: 31 }]);
+    expect(sectionsText(s)).toBe("AC 1-12, Garden 13-24, Family 25-30, Terrace 31");
+  });
+});

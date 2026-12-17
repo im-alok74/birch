@@ -5,6 +5,8 @@ import type { PosTax } from "./pos";
 export type PosMenu = {
   tax: PosTax;
   counter?: CounterConfig; // older copies saved on a device have none
+  /** What the database can take from the counter (Card, round off: migration 0043). Missing means neither. */
+  features?: { card: boolean; round_off: boolean };
   categories: {
     id: string;
     name: string;

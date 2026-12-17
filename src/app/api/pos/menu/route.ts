@@ -19,14 +19,18 @@ export async function GET(req: Request) {
     return new Response("Sign in as staff", { status: 401 });
   }
   // The counter options live in a staff-only setting; the cashier (kitchen role) cannot read it directly, so the server reads it for them.
-  const [menu, s, cfg, pin] = await Promise.all([
+  const [menu, s, cfg, pin, feat] = await Promise.all([
     getMenu(),
     getSettings(),
     createAdminClient().from("settings").select("value").eq("cafe_id", staff.cafeId).eq("key", "private_counter").maybeSingle(),
     (await createClient()).rpc("has_manager_pin"),
+    // Card and round off need database update 0043; until it is run the counter keeps to cash, UPI and exact totals.
+    (await createClient()).rpc("pos_features"),
   ]);
+  const f = (feat.error ? {} : (feat.data ?? {})) as { card?: boolean; round_off?: boolean };
   const body: PosMenu = {
     counter: parseCounter(cfg.data?.value, pin.data === true),
+    features: { card: f.card === true, round_off: f.round_off === true },
     tax: { gst_percent: s.tax.gst_percent, inclusive: Boolean((s.tax as { inclusive?: boolean }).inclusive) },
     categories: menu
       .map((c) => ({

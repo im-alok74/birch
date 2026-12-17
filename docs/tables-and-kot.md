@@ -1,6 +1,7 @@
 # Tables, KOT and settlement (Petpooja style)
 
 The counter laptop (`/kitchen/pos`) opens on **Tables**: tables 1 to 30 (change the number in Admin, Counter and billing).
+Floor sections such as "AC 1-12, Garden 13-24, Family 25-30" group the tables, as on Petpooja (also in Admin, Counter and billing).
 
 The colours and button names follow Petpooja, which the manager already uses.
 
@@ -19,7 +20,7 @@ The colours and button names follow Petpooja, which the manager already uses.
    press KOT again: only the new dishes go, marked "Add-on 1", "Add-on 2". KOT numbers start at 1 each day.
 3. **Save & Print** prints the tax invoice with "Amount due" and turns the table green. The bill number is fixed now. Dishes can
    still be added (the table turns yellow); press Save & Print again and the new total prints under the same number.
-4. When the guest pays: tap the green table, pick **Cash**, **UPI**, **Part** (cash + UPI) or **Due** (pay later), type what the
+4. When the guest pays: tap the green table, pick **Cash**, **UPI**, **Card**, **Part** (cash + UPI) or **Due** (pay later), type what the
    customer paid to see the change, press **Settle & Save**. The table is blank again and the bill goes into the day's sales
    (sent to Supabase when the internet is on). From the order screen, Settle & Save does the same.
 
@@ -43,3 +44,12 @@ internet returns; sending twice never makes two bills or two tickets.
 
 Kitchen tickets on the server need the database update `supabase/migrations/0042_kitchen_tickets.sql`. Until it is run, the
 kitchen screen shows the laptop's tickets only and says so.
+
+## Card and round off
+
+Bills round to the nearest rupee, as on Petpooja: GST is worked out first, then the "Round off" line (between -0.50 and +0.50)
+takes the total to a whole rupee. It can be switched off in Admin, Counter and billing. Card is a payment mode next to Cash and UPI.
+
+Both need the database update `supabase/migrations/0043_pos_card_and_round_off.sql` (a `round_off` column on orders, Card in
+the counter bill sync). The counter asks the database whether it has them, so until 0043 is run it keeps to Cash, UPI and exact
+totals, and nothing breaks if the app is deployed first.

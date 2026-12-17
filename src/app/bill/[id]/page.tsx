@@ -41,6 +41,9 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
   const { data } = first.error?.code === "42703" || first.error?.code === "PGRST200" ? await read(BASE_COLS) : first;
   if (!data) notFound();
   const row = data as unknown as Row;
+  // Round off (migration 0043) is read on its own, so the bill still prints on a database without it.
+  const { data: ro } = await read("round_off");
+  const roundOff = Number((ro as { round_off?: number } | null)?.round_off ?? 0);
   // The bill is printed after payment, never before: payment is taken offline (UPI QR or cash) and marked in the kitchen screen.
   if (row.payment_status !== "paid")
     return (
@@ -138,6 +141,7 @@ async function Bill({ params }: { params: Promise<{ id: string }> }) {
           {Number(o.tax) > 0 && <div><dt>CGST</dt><dd>{inr(cgst)}</dd></div>}
           {Number(o.tax) > 0 && <div><dt>SGST</dt><dd>{inr(sgst)}</dd></div>}
           {Number(o.delivery_charge) > 0 && <div><dt>Delivery</dt><dd>{inr(o.delivery_charge)}</dd></div>}
+          {roundOff !== 0 && <div><dt>Round off</dt><dd>{roundOff > 0 ? "+" : ""}{inr(roundOff)}</dd></div>}
           <div className="bill-total"><dt>TOTAL</dt><dd>Rs {inr(o.total)}</dd></div>
         </dl>
         <p className="bill-small">{rupeesInWords(Number(o.total))}</p>
