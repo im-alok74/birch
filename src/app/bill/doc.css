@@ -1,9 +1,13 @@
-/* A4 documents: hotel tax invoice and quotation. Black on white, one clean column, prints on any office printer or "Save as PDF".
-   "Receipt size" (data-paper="roll" on the article) redraws the same document for the 80 mm thermal printer at the desk.
+/* Hotel tax invoice and quotation. Each page draws two versions and the paper switch (doc-tools.tsx) shows one:
+   - A4 (.doc): "Download PDF" through the browser's Save as PDF, or any office printer. Black on white with the Birch green.
+   - 80 mm receipt (.doc-receipt): the restaurant bill's styles (bill.css) for the thermal printer at the desk.
    Imported from globals.css, not from the pages: Tailwind's reset sits above a page-level stylesheet once its layers are
    flattened (postcss.config.mjs), and it took out every padding, border and font weight here. Headings set their own weight
    for the same reason. */
 @page doc { size: A4; margin: 12mm; }
+
+html[data-doc="roll"] .doc { display: none; }
+html:not([data-doc="roll"]) .doc-receipt { display: none; }
 
 .doc {
   page: doc;
@@ -22,55 +26,68 @@
 }
 .doc, .doc * { box-sizing: border-box; }
 .doc p { margin: 0; }
+.doc b { font-weight: 700; }
 @media print { .doc { box-shadow: none; margin: 0; padding: 0; width: auto; } }
 
+/* Letterhead */
 .doc-head { display: flex; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 0.6mm solid #2f6b4f; }
 .doc-brand { font-size: 22pt; font-weight: 800; letter-spacing: 2mm; color: #2f6b4f; line-height: 1; }
 .doc-tag { font-size: 8pt; letter-spacing: 0.6mm; text-transform: uppercase; color: #555; margin-top: 1mm; }
 .doc-from { text-align: right; font-size: 9pt; }
-.doc-from b { font-size: 10.5pt; font-weight: 700; }
-.doc b { font-weight: 700; }
-.doc-title { display: flex; justify-content: space-between; align-items: baseline; margin: 5mm 0 3mm; }
+.doc-from-name { font-size: 10.5pt; font-weight: 700; }
+
+/* Title and number */
+.doc-title { display: flex; justify-content: space-between; align-items: flex-start; margin: 5mm 0 4mm; }
 .doc-title h1 { font-size: 15pt; font-weight: 800; line-height: 1.15; letter-spacing: 1mm; margin: 0; }
-.doc-meta { text-align: right; font-size: 9pt; }
+.doc .doc-copy { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.4mm; text-transform: uppercase; color: #2f6b4f; margin-top: 1mm; }
+.doc-meta { display: grid; grid-template-columns: auto auto; column-gap: 3mm; row-gap: 0.4mm; margin: 0; font-size: 9pt; text-align: right; }
+.doc-meta dt { color: #666; }
+.doc-meta dd { margin: 0; }
+
+/* Billed to / Stay, To / For */
 .doc-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-bottom: 4mm; }
 .doc-box { border: 0.3mm solid #ccc; border-radius: 1.5mm; padding: 3mm; font-size: 9pt; }
 .doc-box h2 { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.5mm; text-transform: uppercase; color: #666; margin: 0 0 1mm; }
-.doc-box b { font-size: 10pt; }
+.doc .doc-name { font-size: 10.5pt; font-weight: 700; margin-bottom: 0.5mm; }
+.doc-light { font-size: 9pt; font-weight: 400; color: #333; }
 
+/* Lines */
 .doc-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 .doc-table th { font-weight: 700; background: #eef4f0; text-align: left; padding: 1.8mm 1.5mm; border-bottom: 0.4mm solid #2f6b4f; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.2mm; }
 .doc-table td { padding: 1.8mm 1.5mm; border-bottom: 0.2mm solid #ddd; vertical-align: top; }
-.doc-table .r { text-align: right; white-space: nowrap; }
+.doc .r { text-align: right; white-space: nowrap; }
 .doc-table .sub { display: block; color: #666; font-size: 8pt; }
+.doc-table-plain td { padding: 1.4mm 1.5mm; }
 
-.doc-sums { display: grid; grid-template-columns: 1fr 70mm; gap: 6mm; margin-top: 4mm; align-items: start; }
+/* GST summary, payments and totals */
+.doc-sums { display: grid; grid-template-columns: 1fr 70mm; gap: 8mm; margin-top: 5mm; align-items: start; }
 .doc-sums dl { margin: 0; }
 .doc-sums dl div { display: flex; justify-content: space-between; padding: 0.8mm 0; }
 .doc-sums dt, .doc-sums dd { margin: 0; }
-.doc-grand { border-top: 0.5mm solid #111; margin-top: 1mm; padding-top: 1.5mm !important; font-size: 12pt; font-weight: 800; }
-.doc-words { font-size: 9pt; font-style: italic; }
-.doc-note { font-size: 8.5pt; color: #333; white-space: pre-line; }
-.doc-section { margin-top: 5mm; }
-.doc-section h3 { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4mm; color: #666; margin: 0 0 1mm; }
-.doc-sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9pt; }
-.doc-sign .line { border-top: 0.3mm solid #111; padding-top: 1mm; min-width: 55mm; text-align: center; }
-.doc-foot { margin-top: 6mm; text-align: center; font-size: 8pt; color: #666; }
+.doc-grand { margin: 1.5mm 0 1mm; padding: 2mm 2.5mm !important; background: #2f6b4f; color: #fff; border-radius: 1mm; font-size: 12pt; font-weight: 800; }
+.doc-due { font-weight: 700; color: #8a1c1c; }
+.doc-gst h3, .doc-section h3 { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4mm; color: #666; margin: 0 0 1.2mm; }
+.doc-gst table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+.doc-gst th { font-weight: 700; text-align: left; color: #444; padding: 1mm 1.2mm; border-bottom: 0.3mm solid #999; font-size: 7.5pt; text-transform: uppercase; }
+.doc-gst td { padding: 1mm 1.2mm; border-bottom: 0.2mm solid #e3e3e3; }
+.doc-gst tfoot td { font-weight: 700; border-bottom: none; border-top: 0.3mm solid #999; }
 
-/* The same document on an 80 mm receipt roll. */
-.doc[data-paper="roll"] { page: bill; width: 64mm; padding: 3mm 0; font-size: 8pt; box-shadow: 0 1px 12px rgb(0 0 0 / 0.12); }
-.doc[data-paper="roll"] .doc-head { flex-direction: column; align-items: center; text-align: center; gap: 1mm; }
-.doc[data-paper="roll"] .doc-from { text-align: center; font-size: 7.5pt; }
-.doc[data-paper="roll"] .doc-brand { font-size: 16pt; }
-.doc[data-paper="roll"] .doc-title { flex-direction: column; align-items: center; gap: 1mm; }
-.doc[data-paper="roll"] .doc-meta { text-align: center; }
-.doc[data-paper="roll"] .doc-parties, .doc[data-paper="roll"] .doc-sums { grid-template-columns: 1fr; gap: 2mm; }
-.doc[data-paper="roll"] .doc-table { font-size: 7pt; }
-.doc[data-paper="roll"] .doc-table .wide { display: none; }
-.doc[data-paper="roll"] .doc-table th, .doc[data-paper="roll"] .doc-table td { padding: 1mm 0.4mm; }
-.doc[data-paper="roll"] .doc-table th { font-size: 6.5pt; letter-spacing: 0; }
-.doc[data-paper="roll"] .doc-title h1 { font-size: 12pt; letter-spacing: 0.6mm; }
-.doc[data-paper="roll"] .doc-section h3 { letter-spacing: 0.2mm; }
-.doc[data-paper="roll"] .doc-sign { margin-top: 6mm; flex-direction: column; align-items: stretch; gap: 8mm; }
-.doc[data-paper="roll"] .doc-sign .line { min-width: 0; }
-@media print { .doc[data-paper="roll"] { box-shadow: none; margin: 0 auto; } }
+/* Amount in words, notes, bank, signature */
+.doc .doc-words { margin-top: 5mm; padding: 2.2mm 3mm; background: #f3f7f4; border-left: 0.8mm solid #2f6b4f; font-size: 9.5pt; font-style: italic; }
+.doc-words span { display: block; font-style: normal; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.4mm; text-transform: uppercase; color: #666; margin-bottom: 0.5mm; }
+.doc-note { font-size: 8.5pt; color: #333; white-space: pre-line; }
+.doc .doc-section { margin-top: 5mm; }
+.doc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.doc-bank { margin-top: 5mm; }
+.doc-sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; font-size: 9pt; break-inside: avoid; }
+.doc-sign .line { border-top: 0.3mm solid #111; padding-top: 1mm; min-width: 55mm; text-align: center; }
+.doc .doc-foot { margin-top: 6mm; padding-top: 2mm; border-top: 0.2mm solid #ddd; text-align: center; font-size: 8pt; color: #666; }
+.doc-sums, .doc-words, .doc-bank, .doc-cols { break-inside: avoid; }
+
+/* 80 mm receipt: what bill.css does not already cover. */
+.doc-receipt-block { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 0.4mm dashed #000; }
+.doc-receipt-row { display: flex; justify-content: space-between; gap: 2mm; }
+.doc-receipt-row span:last-child { white-space: nowrap; }
+.bill .doc-receipt-due { font-weight: 800; margin-top: 1.5mm; padding-top: 1.5mm; border-top: 0.4mm dashed #000; }
+.doc-receipt .doc-note { font-size: inherit; color: inherit; white-space: pre-line; }
+.doc-receipt b { font-weight: 700; }

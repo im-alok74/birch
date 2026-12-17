@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/admin/auth";
 import { getCompany } from "@/lib/data/company";
 import { createClient } from "@/lib/supabase/server";
 import { DocTools } from "../../doc-tools";
-import { HotelInvoiceDoc, type InvoiceCharge, type InvoiceStay } from "../../hotel-invoice-doc";
+import { HotelInvoiceDoc, HotelInvoiceReceipt, type InvoiceCharge, type InvoiceStay } from "../../hotel-invoice-doc";
 
 export const metadata = { title: "Hotel invoice", robots: { index: false, follow: false } };
 
@@ -31,12 +31,14 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
         <Link href={`/admin/hotel/desk/${id}`} className="mt-5 inline-flex min-h-11 items-center rounded-full bg-[#2f6b4f] px-6 text-sm font-semibold text-white">← Back to the guest</Link>
       </div>
     );
+  const props = { c, s: s as InvoiceStay, charges: (ch ?? []) as unknown as InvoiceCharge[], pays: pays ?? [] };
   return (
     <>
-      <DocTools target="doc">
+      <DocTools fileName={`Birch Invoice ${s.invoice_no}`}>
         <BackButton fallback={`/admin/hotel/desk/${id}`} className="mr-auto" />
       </DocTools>
-      <HotelInvoiceDoc c={c} s={s as InvoiceStay} charges={(ch ?? []) as unknown as InvoiceCharge[]} pays={pays ?? []} />
+      <HotelInvoiceDoc {...props} />
+      <HotelInvoiceReceipt {...props} />
     </>
   );
 }
