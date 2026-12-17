@@ -1,5 +1,8 @@
 /* A4 documents: hotel tax invoice and quotation. Black on white, one clean column, prints on any office printer or "Save as PDF".
-   "Receipt size" (data-paper="roll" on the article) redraws the same document for the 80 mm thermal printer at the desk. */
+   "Receipt size" (data-paper="roll" on the article) redraws the same document for the 80 mm thermal printer at the desk.
+   Imported from globals.css, not from the pages: Tailwind's reset sits above a page-level stylesheet once its layers are
+   flattened (postcss.config.mjs), and it took out every padding, border and font weight here. Headings set their own weight
+   for the same reason. */
 @page doc { size: A4; margin: 12mm; }
 
 .doc {
@@ -9,7 +12,7 @@
   padding: 10mm;
   color: #111;
   background: #fff;
-  font-family: ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+  font-family: Arial, "Liberation Sans", Helvetica, "Segoe UI", system-ui, sans-serif;
   font-size: 10pt;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
@@ -25,17 +28,18 @@
 .doc-brand { font-size: 22pt; font-weight: 800; letter-spacing: 2mm; color: #2f6b4f; line-height: 1; }
 .doc-tag { font-size: 8pt; letter-spacing: 0.6mm; text-transform: uppercase; color: #555; margin-top: 1mm; }
 .doc-from { text-align: right; font-size: 9pt; }
-.doc-from b { font-size: 10.5pt; }
+.doc-from b { font-size: 10.5pt; font-weight: 700; }
+.doc b { font-weight: 700; }
 .doc-title { display: flex; justify-content: space-between; align-items: baseline; margin: 5mm 0 3mm; }
-.doc-title h1 { font-size: 15pt; letter-spacing: 1mm; margin: 0; }
+.doc-title h1 { font-size: 15pt; font-weight: 800; line-height: 1.15; letter-spacing: 1mm; margin: 0; }
 .doc-meta { text-align: right; font-size: 9pt; }
 .doc-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-bottom: 4mm; }
 .doc-box { border: 0.3mm solid #ccc; border-radius: 1.5mm; padding: 3mm; font-size: 9pt; }
-.doc-box h2 { font-size: 7.5pt; letter-spacing: 0.5mm; text-transform: uppercase; color: #666; margin: 0 0 1mm; }
+.doc-box h2 { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.5mm; text-transform: uppercase; color: #666; margin: 0 0 1mm; }
 .doc-box b { font-size: 10pt; }
 
 .doc-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-.doc-table th { background: #eef4f0; text-align: left; padding: 1.8mm 1.5mm; border-bottom: 0.4mm solid #2f6b4f; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.2mm; }
+.doc-table th { font-weight: 700; background: #eef4f0; text-align: left; padding: 1.8mm 1.5mm; border-bottom: 0.4mm solid #2f6b4f; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.2mm; }
 .doc-table td { padding: 1.8mm 1.5mm; border-bottom: 0.2mm solid #ddd; vertical-align: top; }
 .doc-table .r { text-align: right; white-space: nowrap; }
 .doc-table .sub { display: block; color: #666; font-size: 8pt; }
@@ -48,7 +52,7 @@
 .doc-words { font-size: 9pt; font-style: italic; }
 .doc-note { font-size: 8.5pt; color: #333; white-space: pre-line; }
 .doc-section { margin-top: 5mm; }
-.doc-section h3 { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.4mm; color: #666; margin: 0 0 1mm; }
+.doc-section h3 { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4mm; color: #666; margin: 0 0 1mm; }
 .doc-sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9pt; }
 .doc-sign .line { border-top: 0.3mm solid #111; padding-top: 1mm; min-width: 55mm; text-align: center; }
 .doc-foot { margin-top: 6mm; text-align: center; font-size: 8pt; color: #666; }
@@ -61,8 +65,12 @@
 .doc[data-paper="roll"] .doc-title { flex-direction: column; align-items: center; gap: 1mm; }
 .doc[data-paper="roll"] .doc-meta { text-align: center; }
 .doc[data-paper="roll"] .doc-parties, .doc[data-paper="roll"] .doc-sums { grid-template-columns: 1fr; gap: 2mm; }
-.doc[data-paper="roll"] .doc-table { font-size: 7.5pt; }
+.doc[data-paper="roll"] .doc-table { font-size: 7pt; }
 .doc[data-paper="roll"] .doc-table .wide { display: none; }
-.doc[data-paper="roll"] .doc-table th, .doc[data-paper="roll"] .doc-table td { padding: 1mm 0.5mm; }
-.doc[data-paper="roll"] .doc-sign { margin-top: 6mm; }
+.doc[data-paper="roll"] .doc-table th, .doc[data-paper="roll"] .doc-table td { padding: 1mm 0.4mm; }
+.doc[data-paper="roll"] .doc-table th { font-size: 6.5pt; letter-spacing: 0; }
+.doc[data-paper="roll"] .doc-title h1 { font-size: 12pt; letter-spacing: 0.6mm; }
+.doc[data-paper="roll"] .doc-section h3 { letter-spacing: 0.2mm; }
+.doc[data-paper="roll"] .doc-sign { margin-top: 6mm; flex-direction: column; align-items: stretch; gap: 8mm; }
+.doc[data-paper="roll"] .doc-sign .line { min-width: 0; }
 @media print { .doc[data-paper="roll"] { box-shadow: none; margin: 0 auto; } }
