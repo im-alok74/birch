@@ -30,7 +30,6 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
   const s = stay.data as Record<string, string | number | null> & { room: { number: string; kind: string } };
   const b = bill.data as StayBill;
   const inHouse = s.status === "in_house";
-  const leftAt = s.checked_out_at ?? s.out_at; // a guest who already left: out_at until the invoice is made
 
   return (
     <>
@@ -39,7 +38,7 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
           <h1 className="display text-4xl">Room {s.room.number} · {s.guest_name}</h1>
           <p className="mt-1 text-sm text-muted">
             {s.room.kind} · in {stamp.format(new Date(String(s.check_in_at)))}
-            {leftAt ? ` · out ${stamp.format(new Date(String(leftAt)))}` : ""} · {formatMoney(Number(s.rate))} a night
+            {s.checked_out_at ? ` · out ${stamp.format(new Date(String(s.checked_out_at)))}` : ""} · {formatMoney(Number(s.rate))} a night
             {s.guest_phone ? <> · <a className="text-brand underline" href={`tel:${s.guest_phone}`}>{s.guest_phone}</a></> : null}
           </p>
         </div>
@@ -51,7 +50,7 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
       <section className={`${card} mt-4`}>
         <h2 className="display text-xl">{inHouse ? "Bill so far" : "Final bill"}</h2>
         <dl className="mt-2 grid gap-1 text-sm">
-          <div className="flex justify-between"><dt>Room: {b.nights} night{b.nights > 1 ? "s" : ""} × {formatMoney(b.rate)}{inHouse ? (s.out_at ? ` (to ${stamp.format(new Date(String(s.out_at)))}, when the guest left)` : " (counted to today)") : ""}</dt><dd>{formatMoney(b.room_amount)}</dd></div>
+          <div className="flex justify-between"><dt>Room: {b.nights} night{b.nights > 1 ? "s" : ""} × {formatMoney(b.rate)}{inHouse ? " (counted to today)" : ""}</dt><dd>{formatMoney(b.room_amount)}</dd></div>
           {b.discount > 0 && <div className="flex justify-between"><dt>Discount on room</dt><dd>−{formatMoney(b.discount)}</dd></div>}
           <div className="flex justify-between"><dt>GST on room ({b.room_gst_percent}%)</dt><dd>{formatMoney(b.room_tax)}</dd></div>
           {b.service_amount > 0 && <div className="flex justify-between"><dt>Services + GST</dt><dd>{formatMoney(b.service_amount + b.service_tax)}</dd></div>}
@@ -93,8 +92,7 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
           id={id}
           bill={b}
           gst={settings.rooms ?? {}}
-          backDays={settings.rooms?.back_days ?? 30}
-          times={{ check_in_at: String(s.check_in_at), out_at: s.out_at ? String(s.out_at) : null }}
+          checkInAt={String(s.check_in_at)}
           hasCharges={charges.data.some((c) => !c.voided_reason) || payments.data.length > 0}
           charges={charges.data.filter((c) => c.kind === "service" && !c.voided_reason).map((c) => ({ id: c.id, label: c.description }))}
           stay={{ guest_name: String(s.guest_name ?? ""), guest_phone: String(s.guest_phone ?? ""), guests: String(s.guests ?? 1), id_proof: String(s.id_proof ?? ""), guest_address: String(s.guest_address ?? ""), company_name: String(s.company_name ?? ""), company_gstin: String(s.company_gstin ?? ""), company_address: String(s.company_address ?? ""), expected_out: String(s.expected_out ?? ""), rate: String(s.rate ?? ""), discount: String(s.discount ?? "0"), note: String(s.note ?? "") }}

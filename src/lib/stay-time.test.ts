@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromIndiaInput, stayNights, stayTimesError, toIndiaInput } from "./stay-time";
+import { checkInError, fromIndiaInput, shiftDays, stayNights, toIndiaInput } from "./stay-time";
 
 describe("India-time date boxes", () => {
   it("shows and reads a moment in India time", () => {
@@ -11,6 +11,10 @@ describe("India-time date boxes", () => {
     expect(fromIndiaInput("")).toBeNull();
     expect(fromIndiaInput("14/12/2026 11:00")).toBeNull();
   });
+  it("moves a box by whole days, across a month end", () => {
+    expect(shiftDays("2026-12-01T14:00", -2)).toBe("2026-11-29T14:00");
+    expect(shiftDays("2026-11-29T14:00", 2)).toBe("2026-12-01T14:00");
+  });
 });
 
 describe("stayNights", () => {
@@ -21,17 +25,14 @@ describe("stayNights", () => {
   });
 });
 
-describe("stayTimesError", () => {
-  const now = new Date("2026-12-17T06:00:00Z"); // 17 Dec 11:30 India
-  it("accepts a past stay inside the limit and a guest still in", () => {
-    expect(stayTimesError("2026-12-12T08:30:00Z", "2026-12-14T05:30:00Z", now)).toBeNull();
-    expect(stayTimesError("2026-12-16T16:30:00Z", null, now)).toBeNull();
+describe("checkInError", () => {
+  const now = new Date("2026-12-17T06:00:00Z");
+  it("accepts an earlier check-in", () => {
+    expect(checkInError("2026-12-15T08:30:00Z", now)).toBeNull();
   });
-  it("refuses times that cannot be right", () => {
-    expect(stayTimesError("2026-12-18T06:00:00Z", null, now)).toMatch(/check-in time is in the future/);
-    expect(stayTimesError("2026-12-14T05:30:00Z", "2026-12-12T08:30:00Z", now)).toMatch(/after the check-in/);
-    expect(stayTimesError("2026-12-16T05:30:00Z", "2026-12-18T05:30:00Z", now)).toMatch(/check-out time is in the future/);
-    expect(stayTimesError("2026-11-10T05:30:00Z", "2026-11-12T05:30:00Z", now)).toMatch(/at most 30 days back/);
-    expect(stayTimesError("2026-11-10T05:30:00Z", "2026-11-17T05:30:00Z", now)).toBeNull(); // exactly 30 days back
+  it("refuses an empty, future or very old check-in", () => {
+    expect(checkInError(null, now)).toMatch(/Enter the check-in/);
+    expect(checkInError("2026-12-18T06:00:00Z", now)).toMatch(/in the future/);
+    expect(checkInError("2025-11-01T06:00:00Z", now)).toMatch(/more than a year ago/);
   });
 });

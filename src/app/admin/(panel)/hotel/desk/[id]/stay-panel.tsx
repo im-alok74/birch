@@ -4,7 +4,7 @@ import { useState } from "react";
 import { btn, card, input } from "@/components/admin/ui";
 import { formatMoney } from "@/lib/format";
 import { GST_RATES, gstinError, round2, roomGstPercent, type RoomGstRules } from "@/lib/gst";
-import { fromIndiaInput, stayTimesError, toIndiaInput } from "@/lib/stay-time";
+import { checkInError, fromIndiaInput, shiftDays, stayNights, toIndiaInput } from "@/lib/stay-time";
 import { createClient } from "@/lib/supabase/browser";
 
 export type StayBill = {
@@ -13,16 +13,14 @@ export type StayBill = {
 };
 type StayFields = Record<"guest_name" | "guest_phone" | "guests" | "id_proof" | "guest_address" | "company_name" | "company_gstin" | "company_address" | "expected_out" | "rate" | "discount" | "note", string>;
 type Mode = "cash" | "upi" | "card" | "bank" | "company";
-const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const MODES: [Mode, string][] = [["cash", "Cash"], ["upi", "UPI"], ["card", "Card"], ["bank", "Bank transfer"], ["company", "Bill to company"]];
 
 /**
- * Everything the desk does for a guest who is in (or a past stay being billed): change the rate or the dates, add a
- * charge, take a payment, edit details, check out.
+ * Everything the desk does for a guest who is in: change the rate, add earlier nights, add a charge, take a payment,
+ * edit details, check out.
  */
-export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, times }: {
-  id: string; bill: StayBill; stay: StayFields; charges: { id: string; label: string }[]; hasCharges: boolean;
-  gst: RoomGstRules; backDays: number; times: { check_in_at: string; out_at: string | null };
+export function StayPanel({ id, bill, stay, charges, hasCharges, gst, checkInAt }: {
+  id: string; bill: StayBill; stay: StayFields; charges: { id: string; label: string }[]; hasCharges: boolean; gst: RoomGstRules; checkInAt: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState("");
@@ -33,7 +31,7 @@ export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, 
   const [edit, setEdit] = useState(stay);
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState({ rate: String(bill.rate), discount: String(bill.discount) });
-  const [dates, setDates] = useState({ in: toIndiaInput(times.check_in_at), left: !!times.out_at, out: times.out_at ? toIndiaInput(times.out_at) : "" });
+  const [arrived, setArrived] = useState(() => toIndiaInput(checkInAt));
   const db = createClient();
 
   async function call(label: string, fn: string, args: Record<string, unknown>, after?: () => void) {
@@ -52,14 +50,9 @@ export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, 
   const newPct = roomGstPercent(bill.nights ? newRoom / bill.nights : 0, gst);
   const rateChanged = newRate !== Number(bill.rate) || (Number(price.discount) || 0) !== Number(bill.discount);
 
-  function saveDates() {
-    const pin = fromIndiaInput(dates.in);
-    const pout = dates.left ? fromIndiaInput(dates.out) : null;
-    if (dates.left && !pout) return setError("Enter when the guest left.");
-    const t = stayTimesError(pin, pout, new Date(), backDays);
-    if (t) return setError(t);
-    void call("dates", "set_stay_times", { p_stay: id, p_in: pin, p_out: pout });
-  }
+  const arrivedAt = fromIndiaInput(arrived);
+  const arrivedChanged = !!arrivedAt && arrived !== toIndiaInput(checkInAt);
+  const arrivedNights = arrivedAt ? stayNights(arrivedAt, new Date()) : 0;
   const setC = (k: keyof typeof charge) => (e: { target: { value: string } }) => setCharge((x) => ({ ...x, [k]: e.target.value }));
   const setE = (k: keyof StayFields) => (e: { target: { value: string } }) => setEdit((x) => ({ ...x, [k]: e.target.value }));
 
@@ -87,19 +80,23 @@ export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, 
       </section>
 
       <section className={`${card} mt-4`}>
-        <h2 className="display text-xl">Dates</h2>
-        <p className="text-xs text-muted">For a guest who came earlier than this entry, or who has already left. The invoice is dated when the guest left (at most {backDays} days back).</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <label className="text-sm font-medium">Check-in date and time<input type="datetime-local" value={dates.in} onChange={(e) => setDates({ ...dates, in: e.target.value })} className={`${input} mt-1`} /></label>
-          <div className="text-sm font-medium">
-            <label className="flex min-h-11 items-center gap-2">
-              <input type="checkbox" checked={dates.left} onChange={(e) => setDates({ ...dates, left: e.target.checked })} className="h-5 w-5" />
-              The guest has already left
-            </label>
-            {dates.left && <input type="datetime-local" aria-label="Check-out date and time" value={dates.out} onChange={(e) => setDates({ ...dates, out: e.target.value })} className={input} />}
-          </div>
+        <h2 className="display text-xl">Earlier days</h2>
+        <p className="text-xs text-muted">If the guest came before this entry, move the check-in back. Those nights go on this bill at the room rate.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <button type="button" onClick={() => setArrived(shiftDays(arrived, -1))} className={btn.ghost}>+ 1 earlier night</button>
+          <button type="button" onClick={() => setArrived(shiftDays(arrived, 1))} className={btn.ghost}>− 1 night</button>
+          <label className="text-sm font-medium">Check-in date and time<input type="datetime-local" value={arrived} onChange={(e) => setArrived(e.target.value)} className={`${input} mt-1`} /></label>
         </div>
-        <button disabled={!!busy} onClick={saveDates} className={`${btn.ghost} mt-2`}>{busy === "dates" ? "Saving…" : "Save dates"}</button>
+        {arrivedAt && arrivedChanged && (
+          <p className="mt-2 text-sm">{arrivedNights} night{arrivedNights > 1 ? "s" : ""} to today × {formatMoney(Number(bill.rate))}. The bill has {bill.nights} now.</p>
+        )}
+        <button
+          disabled={!!busy || !arrivedChanged}
+          onClick={() => { const t = checkInError(arrivedAt); if (t) return setError(t); void call("arrived", "set_stay_check_in", { p_stay: id, p_in: arrivedAt }); }}
+          className={`${btn.primary} mt-2`}
+        >
+          {busy === "arrived" ? "Saving…" : arrivedChanged ? `Save: ${arrivedNights} night${arrivedNights > 1 ? "s" : ""} on the bill` : "Check-in saved"}
+        </button>
       </section>
 
       <section className={`${card} mt-4`}>
@@ -186,7 +183,7 @@ export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, 
       <section className={`${card} mt-4 border-2 !border-brand`}>
         <h2 className="display text-xl">Check out</h2>
         <p className="mt-1 text-sm">
-          {times.out_at ? <>The room nights are counted to when the guest left ({bill.nights}). The invoice will be dated {when.format(new Date(times.out_at))}. </> : <>The room nights are counted to today ({bill.nights}). </>}{balance > 0.009 ? <>Take the balance of <b>{formatMoney(balance)}</b> now.</> : balance < -0.009 ? <>The guest paid {formatMoney(-balance)} too much: record a refund (minus amount) above first.</> : "Nothing is due."}
+          The room nights are counted to today ({bill.nights}). {balance > 0.009 ? <>Take the balance of <b>{formatMoney(balance)}</b> now.</> : balance < -0.009 ? <>The guest paid {formatMoney(-balance)} too much: record a refund (minus amount) above first.</> : "Nothing is due."}
         </p>
         {balance > 0.009 && (
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -200,7 +197,7 @@ export function StayPanel({ id, bill, stay, charges, hasCharges, gst, backDays, 
           <button
             disabled={!!busy || balance < -0.009}
             onClick={() => {
-              if (!confirm(`Check ${stay.guest_name} out and issue the tax invoice${times.out_at ? ` dated ${when.format(new Date(times.out_at))}` : ""}?`)) return;
+              if (!confirm(`Check ${stay.guest_name} out and issue the tax invoice?`)) return;
               const payments = balance > 0.009 ? [{ mode: out.mode, amount: out.amount ? Number(out.amount) : balance }] : [];
               void call("out", "check_out_guest", { p_stay: id, p_payments: payments });
             }}
